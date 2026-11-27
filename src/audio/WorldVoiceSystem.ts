@@ -256,6 +256,7 @@ export class WorldVoiceSystem {
     const canPlayRadio =
       !ctx.paused &&
       ctx.in1986Era &&
+      ctx.inVehicle &&
       ctx.musicEnabled &&
       !ctx.inClub &&
       !ctx.inSafeSpaceTv &&

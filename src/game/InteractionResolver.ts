@@ -30,6 +30,7 @@ export interface InteractionResolverDeps {
   readonly camera: THREE.PerspectiveCamera;
   readonly showToast: (msg: string) => void;
   readonly onElevatorArrival?: () => void;
+  readonly onCarTheft?: (carName: string, zoneName: string) => void;
 }
 
 /**
@@ -224,11 +225,13 @@ export class InteractionResolver {
           stolen.unitNumber,
           camera.position
         );
+        const theftZone = world.getZoneName(stolen.x, stolen.y, stolen.z);
         wanted.reportCrime(
           'assault_police',
           this.crimePosScratch.set(stolen.x, stolen.y, stolen.z),
-          world.getZoneName(stolen.x, stolen.y, stolen.z)
+          theftZone
         );
+        this.deps.onCarTheft?.(`PCPD Streifenwagen ${stolen.unitNumber}`, theftZone);
         audio.playPoliceRadioAlert(wanted.getLevel());
         showToast(`🚨 PCPD Cruiser ${stolen.unitNumber} geklaut! [Shift] Sirene`);
         return;

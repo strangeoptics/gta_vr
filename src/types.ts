@@ -18,6 +18,11 @@ import type {
   BazookaCookingService,
   BazookaOrderHudSnapshot,
 } from './world/bazooka/BazookaCookingService';
+import type {
+  AtmosphereSnapshot,
+  TimeOfDayPreset,
+  WeatherMode,
+} from './world/AtmosphereWeatherSystem';
 
 export interface SafeSpaceHooks {
   onOpenWardrobe: (ctx?: { locationLabel?: string; preset?: SafeSpaceCameraPreset }) => void;
@@ -389,6 +394,10 @@ export interface World {
   isPlayerInZeroG?(playerPos: THREE.Vector3): boolean;
   setOceanVisible?(visible: boolean): void;
   setVrMode?(enabled: boolean, playerPos?: THREE.Vector3): void;
+  getAtmosphereSnapshot?(): AtmosphereSnapshot;
+  setTimeOfDayPreset?(preset: TimeOfDayPreset): void;
+  setWeatherMode?(mode: WeatherMode): void;
+  triggerLightningNow?(): void;
   update(elapsed: number, dt: number, playerPos: THREE.Vector3, viewForward?: THREE.Vector3): void;
 }
 
@@ -417,6 +426,7 @@ export interface InputState {
   interactPressed: boolean;
   toggleCameraPressed: boolean;
   toggleMusicPressed: boolean;
+  cycleRadioPressed?: boolean;
 }
 
 export interface BlockConfig {
@@ -438,6 +448,11 @@ export interface BackroomsHooks {
   ): void;
 }
 
+export interface WeatherHooks {
+  onThunder?: (distanceNorm: number) => void;
+  onWeatherShift?: (weatherLabel: string, isStorm: boolean) => void;
+}
+
 export interface CityBuildConfig {
   blocks?: BlockConfig[];
   safeSpaceHooks?: SafeSpaceHooks;
@@ -448,6 +463,7 @@ export interface CityBuildConfig {
   gymHooks?: GymHooks;
   spaceElevatorHooks?: SpaceElevatorHooks;
   backroomsHooks?: BackroomsHooks;
+  weatherHooks?: WeatherHooks;
 }
 
 export interface MinimapVehicleMarker {
@@ -480,6 +496,8 @@ export interface HudState {
   safeSpaceUiOpen: boolean;
   cameraMode: CameraMode;
   musicEnabled: boolean;
+  radioStationLabel?: string | null;
+  weatherClockLabel?: string | null;
   money: number;
   health: number;
   weaponName: string | null;

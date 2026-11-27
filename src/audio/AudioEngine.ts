@@ -52,6 +52,7 @@ interface NoiseBurstSpec {
 }
 
 export type VoiceAudioProfile = 'kitt' | 'police' | 'radio' | 'space' | 'npc';
+export type RadioChannelId = 'synthwave' | 'funk' | 'nightdrive' | 'talk';
 
 export interface PlayVoiceClipOptions {
   readonly profile?: VoiceAudioProfile;
@@ -75,8 +76,10 @@ export class AudioEngine {
   private spatialRig: SpatialAudioRig | null = null;
   private lastTentMuffle = -1;
 
-  // Ocean surf nodes
+  // Ocean surf & tropical rain ambience nodes
   private oceanGain: GainNode | null = null;
+  private rainGain: GainNode | null = null;
+  private rainFilter: BiquadFilterNode | null = null;
 
   // Engine synth nodes
   private engineOsc1: OscillatorNode | null = null;
@@ -114,9 +117,11 @@ export class AudioEngine {
   private nextClubStepTime = 0;
   private clubStepIndex = 0;
 
-  // 80s Synthwave loop nodes
+  // 80s Multi-Channel Car Radio loop nodes (active only inside motorized vehicles / vessels)
   private musicGain: GainNode | null = null;
   private musicEnabled = true;
+  private radioVehicleActive = false;
+  private radioChannel: RadioChannelId = 'synthwave';
   private nextNoteTime = 0;
   private stepIndex = 0;
 
@@ -171,6 +176,7 @@ export class AudioEngine {
     this.spatialRig = spatial;
 
     this.setupOceanSurf(ctx, spatial.oceanPanner);
+    this.setupRainAmbiance(ctx, master);
     this.setupEngine(ctx, spatial.enginePanner);
     this.setupPoliceSiren(ctx, spatial.sirenPanner);
     this.setupPetShopAmbiance(ctx, spatial.petShopPanner);
@@ -196,6 +202,118 @@ export class AudioEngine {
     this.musicEnabled = !this.musicEnabled;
     this.syncMusicGainTarget();
     return this.musicEnabled;
+  }
+
+  public setMusicEnabled(enabled: boolean): void {
+    if (this.musicEnabled === enabled) return;
+    this.musicEnabled = enabled;
+    this.syncMusicGainTarget();
+  }
+
+  public getRadioChannel(): RadioChannelId {
+    return this.radioChannel;
+  }
+
+  public setRadioChannel(channel: RadioChannelId): void {
+    if (this.radioChannel === channel) return;
+    this.radioChannel = channel;
+    this.stepIndex = 0;
+    this.syncMusicGainTarget();
+  }
+
+  /** Enables or mutes the car radio music bus depending on whether the player is in a vehicle. */
+  public setRadioVehicleActive(active: boolean): void {
+    if (this.radioVehicleActive === active) return;
+    this.radioVehicleActive = active;
+    this.syncMusicGainTarget();
+  }
+
+  /** Authentic 1980s FM car radio tuner static burst + relay click on station switch. */
+  public playRadioTuneClick(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.playTone({
+      type: 'triangle',
+      freq: 980,
+      endFreq: 420,
+      endFreqAt: 0.03,
+      startTime: now,
+      attack: 0.002,
+      peakGain: 0.11,
+      duration: 0.04,
+    });
+    this.playNoiseBurst({
+      startTime: now + 0.015,
+      duration: 0.16,
+      attack: 0.012,
+      peakGain: 0.14,
+      filter: { type: 'bandpass', freq: 2400, endFreq: 1350, endFreqAt: 0.15, q: 1.3 },
+    });
+  }
+
+  /** Procedural distant Miami summer thunderstorm rumble (sub-bass + rolling bandpass roar). */
+  public playThunder(distanceNorm = 0.5): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const d = Math.max(0, Math.min(1, distanceNorm));
+    const amp = 0.42 - d * 0.22;
+    const dur = 2.6 + d * 1.6;
+
+    // Initial crack (sharper when closer)
+    if (d < 0.55) {
+      this.playNoiseBurst({
+        startTime: now,
+        duration: 0.34,
+        attack: 0.01,
+        peakGain: amp * (1.0 - d) * 0.9,
+        filter: { type: 'bandpass', freq: 920 - d * 420, endFreq: 210, endFreqAt: 0.32, q: 0.9 },
+      });
+    }
+
+    // Rolling low-frequency thunder body
+    this.playNoiseBurst({
+      startTime: now + 0.08,
+      duration: dur,
+      attack: 0.24,
+      peakGain: amp,
+      holdUntil: dur * 0.42,
+      holdGain: amp * 0.72,
+      filter: { type: 'lowpass', freq: 260 - d * 95, endFreq: 75, endFreqAt: dur, q: 0.85 },
+    });
+
+    // Deep atmospheric sub-bass boom
+    this.playTone({
+      type: 'sine',
+      freq: 56 - d * 12,
+      endFreq: 26,
+      endFreqAt: dur * 0.85,
+      startTime: now + 0.04,
+      attack: 0.16,
+      peakGain: amp * 0.75,
+      duration: dur * 0.9,
+    });
+  }
+
+  private setupRainAmbiance(ctx: AudioContext, master: GainNode): void {
+    const src = ctx.createBufferSource();
+    src.buffer = this.getWhiteNoiseBuffer(ctx);
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1650;
+    filter.Q.value = 0.55;
+
+    const gain = ctx.createGain();
+    gain.gain.value = 0.0;
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    src.start();
+
+    this.rainFilter = filter;
+    this.rainGain = gain;
   }
 
   private getBackroomsDistortionCurve(): Float32Array<ArrayBuffer> {
@@ -733,12 +851,13 @@ export class AudioEngine {
 
   private syncMusicGainTarget(): void {
     if (!this.musicGain || !this.ctx) return;
-    if (this.wasInBackrooms || this.clubDuckedOpenWorld) {
-      this.musicGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.22);
+    if (!this.radioVehicleActive || this.wasInBackrooms || this.clubDuckedOpenWorld) {
+      this.musicGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.16);
       return;
     }
     const ducked = this.isVoicePlaying || this.externalSpeechDucked;
-    const target = !this.musicEnabled ? 0.0 : ducked ? 0.065 : 0.22;
+    const baseTarget = this.radioChannel === 'talk' ? 0.11 : 0.22;
+    const target = !this.musicEnabled ? 0.0 : ducked ? Math.min(0.055, baseTarget * 0.32) : baseTarget;
     this.musicGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.14);
   }
 
@@ -1707,15 +1826,215 @@ export class AudioEngine {
 
   private setupMusicBus(ctx: AudioContext, master: GainNode): void {
     const gain = ctx.createGain();
-    gain.gain.value = this.musicEnabled ? 0.22 : 0.0;
+    gain.gain.value = 0.0;
     gain.connect(master);
     this.musicGain = gain;
+  }
+
+  private getRadioStepDuration(): number {
+    if (this.radioChannel === 'funk') return 60 / (114 * 4);
+    if (this.radioChannel === 'nightdrive') return 60 / (84 * 4);
+    if (this.radioChannel === 'talk') return 60 / (88 * 4);
+    return 60 / (96 * 4); // Synthwave FM (96 BPM)
   }
 
   private scheduleSynthStep(time: number, step: number): void {
     if (!this.ctx || !this.musicGain || !this.musicEnabled) return;
 
-    // Dreamy 80s Miami Synthwave progression: Am9 -> Fmaj7 -> Cmaj7 -> G6 (16th-note pulse)
+    const bar = Math.floor(step / 16) % 4;
+    const beatInBar = step % 16;
+
+    if (this.radioChannel === 'funk') {
+      // Miami Funk 92.8 (114 BPM): Slap octave bass, syncopated 80s clav/brass stabs, disco-funk drums
+      const funkRoots = [65.41, 73.42, 82.41, 77.78]; // C2, D2, E2, Eb2
+      const root = funkRoots[bar];
+      if (beatInBar === 0 || beatInBar === 3 || beatInBar === 6 || beatInBar === 8 || beatInBar === 10 || beatInBar === 14) {
+        const slapOctave = beatInBar === 6 || beatInBar === 14 ? 2.0 : 1.0;
+        this.playTone({
+          type: 'sawtooth',
+          freq: root * slapOctave,
+          startTime: time,
+          attack: 0.005,
+          peakGain: 0.25,
+          duration: 0.13,
+          dest: this.musicGain,
+          filter: { type: 'lowpass', freq: 1150, endFreq: 260, endFreqAt: 0.12, q: 2.8 },
+        });
+      }
+      // Punchy 80s funk kick + snappy snare + 16th hi-hats
+      if (beatInBar === 0 || beatInBar === 6 || beatInBar === 8 || beatInBar === 10) {
+        this.playTone({
+          type: 'sine',
+          freq: 142,
+          endFreq: 42,
+          endFreqAt: 0.09,
+          startTime: time,
+          attack: 0.003,
+          peakGain: 0.34,
+          duration: 0.12,
+          dest: this.musicGain,
+        });
+      }
+      if (beatInBar === 4 || beatInBar === 12) {
+        this.playNoiseBurst({
+          startTime: time,
+          duration: 0.11,
+          attack: 0.003,
+          peakGain: 0.16,
+          dest: this.musicGain,
+          filter: { type: 'bandpass', freq: 1850, q: 1.4 },
+        });
+      }
+      if (beatInBar % 2 === 0) {
+        this.playNoiseBurst({
+          startTime: time,
+          duration: beatInBar % 4 === 2 ? 0.065 : 0.032,
+          attack: 0.002,
+          peakGain: beatInBar % 4 === 2 ? 0.075 : 0.04,
+          dest: this.musicGain,
+          filter: { type: 'highpass', freq: 6800 },
+        });
+      }
+      // Syncopated 80s synth-brass / clavinet stabs
+      if (beatInBar === 2 || beatInBar === 7 || beatInBar === 11 || beatInBar === 15) {
+        const funkChords = [
+          [261.63, 311.13, 392.0], // Cm7
+          [293.66, 349.23, 440.0], // Dm7
+          [329.63, 392.0, 493.88], // Em7
+          [311.13, 392.0, 466.16], // EbMaj7
+        ];
+        const ch = funkChords[bar];
+        for (let i = 0; i < ch.length; i++) {
+          this.playTone({
+            type: 'triangle',
+            freq: ch[i],
+            startTime: time,
+            attack: 0.006,
+            peakGain: 0.075,
+            duration: 0.14,
+            dest: this.musicGain,
+          });
+        }
+      }
+      return;
+    }
+
+    if (this.radioChannel === 'nightdrive') {
+      // Night Drive 104.2 (84 BPM): Dark, moody Kavinsky / Miami Vice midnight cruiser
+      const darkRoots = [49.0, 49.0, 38.89, 43.65]; // G1, G1, Eb1, F1
+      const leadNotes = [
+        [392.0, 466.16, 587.33, 466.16],
+        [392.0, 349.23, 311.13, 293.66],
+        [311.13, 392.0, 466.16, 392.0],
+        [349.23, 440.0, 523.25, 440.0],
+      ];
+      // Deep hypnotic 8th-note sub pulse
+      if (beatInBar % 2 === 0) {
+        this.playTone({
+          type: 'sawtooth',
+          freq: darkRoots[bar],
+          startTime: time,
+          attack: 0.012,
+          peakGain: 0.26,
+          duration: 0.24,
+          dest: this.musicGain,
+          filter: { type: 'lowpass', freq: 260, endFreq: 110, endFreqAt: 0.22, q: 2.2 },
+        });
+      }
+      // Deep midnight kick + gated rimshot
+      if (beatInBar === 0 || beatInBar === 8) {
+        this.playTone({
+          type: 'sine',
+          freq: 112,
+          endFreq: 36,
+          endFreqAt: 0.13,
+          startTime: time,
+          attack: 0.004,
+          peakGain: 0.34,
+          duration: 0.18,
+          dest: this.musicGain,
+        });
+      }
+      if (beatInBar === 4 || beatInBar === 12) {
+        this.playNoiseBurst({
+          startTime: time,
+          duration: 0.19,
+          attack: 0.005,
+          peakGain: 0.14,
+          dest: this.musicGain,
+          filter: { type: 'bandpass', freq: 1150, endFreq: 680, endFreqAt: 0.18, q: 1.5 },
+        });
+      }
+      // Haunting slow lead melody
+      if (beatInBar % 4 === 0) {
+        const note = leadNotes[bar][(beatInBar / 4) % 4];
+        this.playTone({
+          type: 'sawtooth',
+          freq: note,
+          detune: 5,
+          startTime: time,
+          attack: 0.06,
+          peakGain: 0.072,
+          holdUntil: 0.35,
+          holdGain: 0.055,
+          linearHold: true,
+          duration: 0.62,
+          dest: this.musicGain,
+          filter: { type: 'lowpass', freq: 980, endFreq: 420, endFreqAt: 0.58 },
+        });
+      }
+      // Dark atmospheric pad on bar downbeat
+      if (beatInBar === 0) {
+        const padFreqs = [darkRoots[bar] * 2, darkRoots[bar] * 3, darkRoots[bar] * 3.56];
+        for (let i = 0; i < padFreqs.length; i++) {
+          this.playTone({
+            type: 'triangle',
+            freq: padFreqs[i],
+            detune: (i - 1) * 9,
+            startTime: time,
+            attack: 0.55,
+            peakGain: 0.058,
+            holdUntil: 2.1,
+            holdGain: 0.045,
+            linearHold: true,
+            duration: 2.8,
+            dest: this.musicGain,
+            filter: { type: 'lowpass', freq: 520 },
+          });
+        }
+      }
+      return;
+    }
+
+    if (this.radioChannel === 'talk') {
+      // PCN-86 Talkradio 101.6: Subtle smooth 80s newsroom / late-night studio underscore bed
+      if (beatInBar === 0) {
+        const studioChords = [
+          [174.61, 220.0, 261.63, 329.63], // Fmaj7
+          [146.83, 174.61, 220.0, 261.63], // Dm7
+          [196.0, 246.94, 293.66, 349.23], // G7
+          [130.81, 164.81, 196.0, 246.94], // Cmaj7
+        ];
+        const ch = studioChords[bar];
+        for (let i = 0; i < ch.length; i++) {
+          this.playTone({
+            type: 'sine',
+            freq: ch[i],
+            startTime: time,
+            attack: 0.25,
+            peakGain: 0.042,
+            holdUntil: 1.5,
+            holdGain: 0.03,
+            linearHold: true,
+            duration: 2.4,
+            dest: this.musicGain,
+          });
+        }
+      }
+      return;
+    }
+
+    // Default: Synthwave FM 86.4 (96 BPM) — Dreamy 80s Miami Outrun progression
     const bassRoots = [55.0, 43.65, 65.41, 49.0]; // A1, F1, C2, G1
     const arpChords = [
       [220.0, 261.63, 329.63, 392.0],  // Am7
@@ -1723,9 +2042,6 @@ export class AudioEngine {
       [261.63, 329.63, 392.0, 493.88], // Cmaj7
       [196.0, 246.94, 293.66, 392.0],  // G
     ];
-
-    const bar = Math.floor(step / 16) % 4;
-    const beatInBar = step % 16;
 
     // Warm rolling 8th-note analog bass + soft glass-bell 80s arpeggio
     if (beatInBar % 2 === 0) {
@@ -2020,15 +2336,19 @@ export class AudioEngine {
       }
     }
 
-    // Lookahead synthwave step scheduler (~96 BPM -> 16th note = 0.15625 s)
-    const stepDuration = 0.15625;
-    if (this.nextNoteTime < now - 0.5) {
+    // Lookahead multi-channel 80s car radio step scheduler (only active inside a vehicle)
+    if (this.radioVehicleActive && this.musicEnabled) {
+      const stepDuration = this.getRadioStepDuration();
+      if (this.nextNoteTime < now - 0.5) {
+        this.nextNoteTime = now + 0.05;
+      }
+      while (this.nextNoteTime < now + 0.16) {
+        this.scheduleSynthStep(this.nextNoteTime, this.stepIndex);
+        this.nextNoteTime += stepDuration;
+        this.stepIndex++;
+      }
+    } else {
       this.nextNoteTime = now + 0.05;
-    }
-    while (this.nextNoteTime < now + 0.16) {
-      this.scheduleSynthStep(this.nextNoteTime, this.stepIndex);
-      this.nextNoteTime += stepDuration;
-      this.stepIndex++;
     }
 
     // Zone-based Club Eclipse audio occlusion & 126 BPM procedural beat scheduler
@@ -2079,6 +2399,17 @@ export class AudioEngine {
         this.clubCrowdGain.gain.setTargetAtTime(0.0, now, 0.15);
       }
     }
+  }
+
+  /** Smoothly updates Miami tropical rain audio ambience (muffled inside vehicles/clubs). */
+  public updateRainAudio(rainIntensity: number, inVehicle: boolean, muted: boolean): void {
+    if (!this.ctx || !this.rainGain || !this.rainFilter) return;
+    const now = this.ctx.currentTime;
+    const clamped = muted ? 0 : Math.max(0, Math.min(1, rainIntensity));
+    const targetGain = clamped > 0.01 ? clamped * (inVehicle ? 0.085 : 0.155) : 0.0;
+    const targetFreq = inVehicle ? 680 : 1650;
+    this.rainGain.gain.setTargetAtTime(targetGain, now, 0.22);
+    this.rainFilter.frequency.setTargetAtTime(targetFreq, now, 0.22);
   }
 
   /** Soft physical thud when a thrown prop bounces off the ground or a wall. */

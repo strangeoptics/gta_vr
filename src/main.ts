@@ -13,6 +13,7 @@ import { VehicleSystem } from './vehicles/VehicleSystem';
 import { VesselSystem } from './vehicles/VesselSystem';
 import { KittAiSystem } from './vehicles/KittAiSystem';
 import { AudioEngine } from './audio/AudioEngine';
+import { CarRadioSystem } from './audio/CarRadioSystem';
 import { WorldVoiceSystem } from './audio/WorldVoiceSystem';
 import type { VehicleObstacle } from './engine/Physics';
 import { PerfMonitor } from './engine/PerfMonitor';
@@ -114,6 +115,7 @@ function bootstrap(): () => void {
   let spaceRideRef: SpaceElevatorRideController | null = null;
   let playerRef: PlayerController | null = null;
   let audioRef: AudioEngine | null = null;
+  let carRadioRef: CarRadioSystem | null = null;
   let worldVoicesRef: WorldVoiceSystem | null = null;
   let toastRef: ((msg: string) => void) | null = null;
 
@@ -125,7 +127,10 @@ function bootstrap(): () => void {
     arcadeHooks: hookRouter.arcadeHooks,
     gymHooks: hookRouter.gymHooks,
     spaceElevatorHooks: {
-      onLaunchToOrbit: () => spaceRideRef?.startRide('up'),
+      onLaunchToOrbit: () => {
+        carRadioRef?.recordDeed({ kind: 'space_flight' });
+        spaceRideRef?.startRide('up');
+      },
       onReturnToEarth: () => spaceRideRef?.startRide('down'),
       onToggleSpacesuit: () => {
         if (!playerRef) return;
@@ -149,6 +154,16 @@ function bootstrap(): () => void {
     backroomsHooks: {
       onAmbientSound: (kind, x, y, z, gainScale) => {
         audioRef?.playBackroomsAmbientCue(kind, x, y, z, gainScale);
+      },
+    },
+    weatherHooks: {
+      onThunder: (distanceNorm) => {
+        audioRef?.playThunder(distanceNorm);
+      },
+      onWeatherShift: (_label, isStorm) => {
+        if (isStorm) {
+          carRadioRef?.recordDeed({ kind: 'weather_storm' });
+        }
       },
     },
   });
@@ -186,12 +201,28 @@ function bootstrap(): () => void {
   const vessels = new VesselSystem(scene, world.harborVessels ?? []);
   const audio = new AudioEngine();
   audioRef = audio;
+  const carRadio = new CarRadioSystem(audio);
+  carRadioRef = carRadio;
   const kittAi = new KittAiSystem(audio);
   const worldVoices = new WorldVoiceSystem(audio);
   worldVoicesRef = worldVoices;
   const wanted = new WantedSystem();
   const police = new PoliceSystem(scene);
   const minimap = new Minimap(minimapCanvas);
+
+  let lastRadioWantedLevel = 0;
+  const carRadioCtxScratch = {
+    paused: false,
+    in1986Era: true,
+    inRadioVehicle: false,
+    inClub: false,
+    inSafeSpaceTv: false,
+    kittSpeaking: false,
+    wantedLevel: 0,
+    zoneName: 'Ocean Drive',
+    isNight: false,
+    isStorm: false,
+  };
 
   const worldVoiceCtxScratch = {
     paused: false,
@@ -467,7 +498,18 @@ function bootstrap(): () => void {
         vrHaptics.playElevatorArrival();
       }
     },
+    onCarTheft: (carName, theftZone) => {
+      carRadio.recordDeed({ kind: 'car_theft', detail: carName, zoneName: theftZone });
+    },
   });
+
+  const cycleCarRadio = (delta: 1 | -1 = 1): void => {
+    const activeCar = vehicles.getActiveVehicle();
+    const inRadioVeh = (vehicles.isDriving() && !activeCar?.isBicycle) || vessels.isPiloting();
+    if (!inRadioVeh) return;
+    const station = carRadio.cycleStation(delta, true);
+    showToast(`📻 ${station.name} (${station.frequency}) — ${station.tagline}`);
+  };
 
   const cycleOwnedWeapon = (delta: number): void => {
     const next = session.cycleOwnedWeapon(player.avatar.getWeaponId(), delta);
@@ -642,6 +684,7 @@ function bootstrap(): () => void {
       }
     },
     onCycleWeapon: cycleOwnedWeapon,
+    onCycleRadio: (delta) => cycleCarRadio(delta),
     onSelectWeaponSlot: (slotIndex) => {
       const targetWeapon = session.getWeaponForDigitSlot(slotIndex);
       if (targetWeapon) {
@@ -761,8 +804,8 @@ function bootstrap(): () => void {
     onButtonPress: (button) => {
       audio.playUiClick();
       if (button === 'radio') {
-        audio.toggleMusic();
-        showToast(audio.isMusicEnabled() ? '📻 80er-Synth-Radio: AN' : '📻 Radio: AUS');
+        const station = carRadio.cycleStation(1, true);
+        showToast(`📻 ${station.name} (${station.frequency}) — ${station.tagline}`);
       } else if (button === 'seat') {
         captureVrSeatAnchor();
         vehicles.setVrSeatYOffset(0);
@@ -1296,8 +1339,15 @@ function bootstrap(): () => void {
     }
 
     if (input.toggleMusicPressed) {
-      audio.toggleMusic();
+      const enabled = audio.toggleMusic();
+      if (!enabled) {
+        carRadio.stopTalkSpeech();
+      }
       input.toggleMusicPressed = false;
+    }
+    if (input.cycleRadioPressed) {
+      cycleCarRadio(1);
+      input.cycleRadioPressed = false;
     }
 
     const paused = menus.isPaused();
@@ -1630,6 +1680,8 @@ function bootstrap(): () => void {
         wanted.reset();
         police.reset();
         vrGrab.releaseAll();
+      } else if (syncedEra === 'cretaceous') {
+        carRadio.recordDeed({ kind: 'time_jump' });
       }
     }
 
@@ -1652,6 +1704,8 @@ function bootstrap(): () => void {
 
     const engineLoad = vessels.isPiloting() ? vessels.getEngineLoad() : vehicles.getEngineLoad();
     const clubAudioHint = world.nightclub?.getAudioHint(focusPos);
+    const inClubInterior = Boolean(clubAudioHint && clubAudioHint.zone !== 'outside');
+    const atmoSnapshot = world.getAtmosphereSnapshot?.();
     audio.update(
       focusPos.x,
       engineLoad,
@@ -1660,6 +1714,11 @@ function bootstrap(): () => void {
       focusPos.z,
       currentEra,
       clubAudioHint
+    );
+    audio.updateRainAudio(
+      atmoSnapshot?.rainIntensity ?? 0,
+      isPilotingAny && !activeCar?.isBicycle,
+      paused || currentEra !== '1986' || inClubInterior
     );
 
     // Sync Web Audio HRTF 3D AudioListener & spatial sources (sirens, K.I.T.T. dash, Club Eclipse, ocean, engine)
@@ -1730,17 +1789,41 @@ function bootstrap(): () => void {
       vrHaptics.updateVehicleEngine(dt, engineHapticsScratch);
     }
 
+    const currentWantedLevel = wanted.getLevel();
+    if (currentWantedLevel > lastRadioWantedLevel) {
+      carRadio.recordDeed({
+        kind: 'wanted_level',
+        level: currentWantedLevel,
+        zoneName,
+      });
+    }
+    lastRadioWantedLevel = currentWantedLevel;
+
+    const inRadioVehicle = (vehicles.isDriving() && !activeCar?.isBicycle) || vessels.isPiloting();
     const kittSubtitle = paused ? null : kittAi.update(dt);
+    carRadioCtxScratch.paused = paused;
+    carRadioCtxScratch.in1986Era = currentEra === '1986';
+    carRadioCtxScratch.inRadioVehicle = inRadioVehicle;
+    carRadioCtxScratch.inClub = inClubInterior;
+    carRadioCtxScratch.inSafeSpaceTv = menus.isSafeSpaceOpen();
+    carRadioCtxScratch.kittSpeaking = kittSubtitle !== null;
+    carRadioCtxScratch.wantedLevel = currentWantedLevel;
+    carRadioCtxScratch.zoneName = zoneName;
+    carRadioCtxScratch.isNight = atmoSnapshot?.isNight ?? false;
+    carRadioCtxScratch.isStorm = (atmoSnapshot?.stormIntensity ?? 0) > 0.35;
+    const carRadioSubtitle = carRadio.update(dt, carRadioCtxScratch);
+
     worldVoiceCtxScratch.paused = paused;
     worldVoiceCtxScratch.in1986Era = currentEra === '1986';
-    worldVoiceCtxScratch.inVehicle = isPilotingAny;
-    worldVoiceCtxScratch.musicEnabled = audio.isMusicEnabled();
-    worldVoiceCtxScratch.inClub = Boolean(clubAudioHint && clubAudioHint.zone !== 'outside');
+    worldVoiceCtxScratch.inVehicle = inRadioVehicle;
+    worldVoiceCtxScratch.musicEnabled =
+      audio.isMusicEnabled() && !(inRadioVehicle && carRadio.isTalkRadioActive());
+    worldVoiceCtxScratch.inClub = inClubInterior;
     worldVoiceCtxScratch.inSafeSpaceTv = menus.isSafeSpaceOpen();
     worldVoiceCtxScratch.wantedActive = wanted.isWanted();
-    worldVoiceCtxScratch.kittSpeaking = kittSubtitle !== null;
+    worldVoiceCtxScratch.kittSpeaking = kittSubtitle !== null || carRadioSubtitle !== null;
     const worldVoiceSubtitle = worldVoices.update(dt, worldVoiceCtxScratch);
-    const activeVoiceSubtitle = kittSubtitle ?? worldVoiceSubtitle;
+    const activeVoiceSubtitle = kittSubtitle ?? carRadioSubtitle ?? worldVoiceSubtitle;
     const promptText = spaceRide.isRiding()
       ? '[F] Weltraum-Lift-Fahrt überspringen'
       : tentWake.isActive()
@@ -1754,10 +1837,17 @@ function bootstrap(): () => void {
         : null;
 
     if (!inVr) {
+      const radioStationLabel = inRadioVehicle ? carRadio.getCurrentStation().shortName : null;
+      const weatherClockLabel =
+        currentEra === '1986' && atmoSnapshot
+          ? `${atmoSnapshot.weatherIcon} ${atmoSnapshot.clockText} · ${atmoSnapshot.weatherLabel}`
+          : null;
       menus.updateDesktopHud(
         {
           cameraMode: player.cameraMode,
           musicEnabled: audio.isMusicEnabled(),
+          radioStationLabel,
+          weatherClockLabel,
           money: session.money,
           health: session.health,
           weaponName: equippedWeaponDef ? equippedWeaponDef.name : null,
@@ -1983,6 +2073,7 @@ function bootstrap(): () => void {
     world.gym?.dispose();
     vrBinoculars.dispose();
     vr.dispose();
+    carRadio.dispose();
     kittAi.dispose();
     worldVoices.dispose();
   };

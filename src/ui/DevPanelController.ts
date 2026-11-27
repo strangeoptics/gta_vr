@@ -7,6 +7,7 @@ import {
 import type { PerfSnapshot } from '../engine/PerfMonitor';
 import { readStoredBool, writeStoredBool } from '../engine/storageUtils';
 import type { World } from '../types';
+import type { TimeOfDayPreset, WeatherMode } from '../world/AtmosphereWeatherSystem';
 import { isInsideBlock } from '../world/CityLayout';
 import { getDetailLodStats } from '../world/kit/BuildKit';
 import { getNpcLodStats } from '../world/kit/CharacterFactory';
@@ -73,6 +74,9 @@ export interface DevPanelCallbacks {
   onTeleportToFinding: (finding: AuditFinding) => void;
   getVrQualityLabel: () => string;
   onCycleVrQuality: () => string;
+  onSetTimeOfDayPreset?: (preset: TimeOfDayPreset) => void;
+  onSetWeatherMode?: (mode: WeatherMode) => void;
+  onTriggerLightning?: () => void;
 }
 
 /**
@@ -96,6 +100,7 @@ export class DevPanelController {
   private readonly panelTargetEl: HTMLElement;
   private readonly panelHeadingEl: HTMLElement;
   private readonly panelLocationEl: HTMLElement;
+  private readonly panelWeatherEl: HTMLElement;
   private readonly panelPerfEl: HTMLElement;
   private readonly panelCullingEl: HTMLElement;
   private readonly panelDetailLodEl: HTMLElement;
@@ -159,6 +164,7 @@ export class DevPanelController {
   private lastPanelTarget = '';
   private lastPanelHeading = '';
   private lastPanelLocation = '';
+  private lastPanelWeather = '';
   private lastPanelPerf = '';
   private lastPanelCulling = '';
   private lastPanelDetailLod = '';
@@ -194,6 +200,7 @@ export class DevPanelController {
     this.panelTargetEl = this.getEl('dev-panel-target');
     this.panelHeadingEl = this.getEl('dev-panel-heading');
     this.panelLocationEl = this.getEl('dev-panel-location');
+    this.panelWeatherEl = this.getEl('dev-panel-weather');
     this.panelPerfEl = this.getEl('dev-panel-perf');
     this.panelCullingEl = this.getEl('dev-panel-culling');
     this.panelDetailLodEl = this.getEl('dev-panel-detaillod');
@@ -236,6 +243,36 @@ export class DevPanelController {
       () => {
         callbacks.onCloseRequest();
       },
+      { signal }
+    );
+
+    const bindTimeBtn = (id: string, preset: TimeOfDayPreset): void => {
+      this.getEl(id).addEventListener(
+        'click',
+        () => callbacks.onSetTimeOfDayPreset?.(preset),
+        { signal }
+      );
+    };
+    bindTimeBtn('dev-time-auto', 'auto');
+    bindTimeBtn('dev-time-afternoon', 'afternoon');
+    bindTimeBtn('dev-time-golden', 'golden');
+    bindTimeBtn('dev-time-night', 'night');
+
+    const bindWeatherBtn = (id: string, mode: WeatherMode): void => {
+      this.getEl(id).addEventListener(
+        'click',
+        () => callbacks.onSetWeatherMode?.(mode),
+        { signal }
+      );
+    };
+    bindWeatherBtn('dev-weather-auto', 'auto');
+    bindWeatherBtn('dev-weather-clear', 'clear');
+    bindWeatherBtn('dev-weather-rain', 'rain');
+    bindWeatherBtn('dev-weather-storm', 'storm');
+
+    this.getEl('dev-weather-lightning').addEventListener(
+      'click',
+      () => callbacks.onTriggerLightning?.(),
       { signal }
     );
 
@@ -626,6 +663,15 @@ export class DevPanelController {
       if (this.lastPanelLocation !== location) {
         this.panelLocationEl.textContent = location;
         this.lastPanelLocation = location;
+      }
+
+      const atmo = world.getAtmosphereSnapshot?.();
+      if (atmo) {
+        const weatherText = `${atmo.clockText} · ${atmo.phaseLabel} · ${atmo.weatherLabel}`;
+        if (this.lastPanelWeather !== weatherText) {
+          this.panelWeatherEl.textContent = weatherText;
+          this.lastPanelWeather = weatherText;
+        }
       }
 
       const targetDisabled = !this.hasTargetHit;

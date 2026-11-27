@@ -92,6 +92,10 @@ import { buildSpaceElevatorBase } from './space/SpaceElevatorBase';
 import { buildSpaceStationWorld } from './space/SpaceStationWorld';
 import { STATION_FLOOR_Y } from './space/SpaceElevatorLayout';
 import { PortalCuller } from './PortalCulling';
+import {
+  AtmosphereWeatherSystem,
+  type AtmosphereLightingOutput,
+} from './AtmosphereWeatherSystem';
 import { SpatialAABBGrid, SpatialMeshGrid } from '../engine/SpatialGrid';
 import { markWorldRoot } from '../engine/GeometryProvenance';
 import {
@@ -110,11 +114,16 @@ function createSkyMaterial(): THREE.ShaderMaterial {
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
+      uTime: { value: 0 },
       uSunDir: { value: SUN_DIRECTION.clone() },
       uZenithColor: { value: new THREE.Color('#131136') },
       uMidColor: { value: new THREE.Color('#6f2c6c') },
       uHorizonColor: { value: new THREE.Color('#ff7b4d') },
       uSunColor: { value: new THREE.Color('#ffd38a') },
+      uStarVisibility: { value: 0.08 },
+      uCloudDarkness: { value: 0.0 },
+      uLightningFlash: { value: 0.0 },
+      uLightningDir: { value: new THREE.Vector3(-0.6, 0.25, -0.75).normalize() },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldDir;
@@ -124,31 +133,68 @@ function createSkyMaterial(): THREE.ShaderMaterial {
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform float uTime;
       uniform vec3 uSunDir;
       uniform vec3 uZenithColor;
       uniform vec3 uMidColor;
       uniform vec3 uHorizonColor;
       uniform vec3 uSunColor;
+      uniform float uStarVisibility;
+      uniform float uCloudDarkness;
+      uniform float uLightningFlash;
+      uniform vec3 uLightningDir;
       varying vec3 vWorldDir;
+
+      float hash31(vec3 p) {
+        p = fract(p * vec3(443.897, 441.423, 437.195));
+        p += dot(p, p.yzx + 19.19);
+        return fract((p.x + p.y) * p.z);
+      }
 
       void main() {
         vec3 dir = normalize(vWorldDir);
         float h = clamp(dir.y, -0.1, 1.0);
 
-        // Rich 80s Miami Golden Hour / Dusk sky gradient
+        // Smooth dynamic Miami sky gradient (Afternoon -> Golden Hour -> Neon-Nacht)
         vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
         col = mix(col, uZenithColor, smoothstep(0.24, 0.85, h));
 
-        // Subtle lower-horizon dusk haze
+        // Subtle lower-horizon haze
         if (h < 0.0) {
-          col = mix(uHorizonColor * 0.72, vec3(0.09, 0.07, 0.16), smoothstep(0.0, -0.1, h));
+          col = mix(uHorizonColor * 0.72, vec3(0.06, 0.05, 0.12), smoothstep(0.0, -0.1, h));
         }
 
-        // Warm sunset atmospheric glow + crisp low sun disc
+        // Warm sunset / daylight solar glow + crisp disc (fades cleanly under heavy clouds or night)
+        float sunClear = (1.0 - uCloudDarkness * 0.85) * (1.0 - uStarVisibility * 0.65);
         float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
-        col += vec3(1.0, 0.44, 0.28) * pow(sunAmt, 6.0) * 0.42;
-        col += uSunColor * pow(sunAmt, 48.0) * 0.75;
-        col += vec3(1.0, 0.94, 0.82) * smoothstep(0.9982, 0.9994, sunAmt) * 1.1;
+        col += uSunColor * pow(sunAmt, 6.0) * 0.34 * sunClear;
+        col += uSunColor * pow(sunAmt, 48.0) * 0.68 * sunClear;
+        col += vec3(1.0, 0.94, 0.84) * smoothstep(0.9982, 0.9994, sunAmt) * 0.95 * sunClear;
+
+        // Subtle moon disc at night (when uStarVisibility > 0.35 and sky is clear)
+        if (uStarVisibility > 0.2 && uCloudDarkness < 0.75) {
+          float moonMask = smoothstep(0.9975, 0.9992, sunAmt) * uStarVisibility * (1.0 - uCloudDarkness);
+          float moonHalo = pow(sunAmt, 24.0) * 0.22 * uStarVisibility * (1.0 - uCloudDarkness);
+          col += vec3(0.75, 0.86, 1.0) * (moonHalo + moonMask * 0.75);
+        }
+
+        // Procedural twinkling starfield for Neon-Nacht
+        if (uStarVisibility > 0.04 && h > 0.05) {
+          vec3 starCell = floor(dir * 190.0);
+          float starSeed = hash31(starCell);
+          if (starSeed > 0.992) {
+            float twinkle = 0.65 + 0.35 * sin(uTime * (2.0 + fract(starSeed * 91.7) * 3.0) + starSeed * 62.8);
+            float elevFade = smoothstep(0.05, 0.32, h);
+            col += vec3(0.78, 0.86, 1.0) * twinkle * elevFade * uStarVisibility * 0.78;
+          }
+        }
+
+        // Distant Miami thunderstorm sheet-lightning horizon glow
+        if (uLightningFlash > 0.01 && h > -0.05) {
+          float boltProx = max(dot(dir, normalize(uLightningDir)), 0.0);
+          float sheetGlow = (0.18 + pow(boltProx, 4.0) * 0.82) * smoothstep(-0.04, 0.22, h);
+          col += vec3(0.62, 0.78, 1.0) * sheetGlow * uLightningFlash * 0.72;
+        }
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -324,6 +370,7 @@ function buildSkyAndEnvironment(
 interface SunShadowRig {
   setEra(era: TimeEra): void;
   setVrMode(enabled: boolean, playerPos?: THREE.Vector3): void;
+  applyAtmosphere(atmo: AtmosphereLightingOutput, clubActive: boolean): void;
   update(playerPos: THREE.Vector3): void;
   updateBackroomsLights(playerPos: THREE.Vector3, ceilY: number): void;
   updateClubLights(hint: ClubDynamicLightHint): void;
@@ -385,8 +432,9 @@ function buildFixedLights(scene: THREE.Scene): SunShadowRig {
 
   // Orthonormal light-space basis for shimmer-free texel-snapped VR shadow tracking
   const worldUp = new THREE.Vector3(0, 1, 0);
-  const lightRight = new THREE.Vector3().crossVectors(worldUp, SUN_DIRECTION).normalize();
-  const lightUp = new THREE.Vector3().crossVectors(SUN_DIRECTION, lightRight).normalize();
+  const currentSunDir = SUN_DIRECTION.clone();
+  const lightRight = new THREE.Vector3().crossVectors(worldUp, currentSunDir).normalize();
+  const lightUp = new THREE.Vector3().crossVectors(currentSunDir, lightRight).normalize();
   const focusScratch = new THREE.Vector3();
   const snappedTarget = new THREE.Vector3();
 
@@ -395,13 +443,25 @@ function buildFixedLights(scene: THREE.Scene): SunShadowRig {
   let lastSnapV = Number.NaN;
   let lastSnapW = Number.NaN;
 
+  const updateSunDirectionBasis = (dir: THREE.Vector3): void => {
+    if (dir.dot(currentSunDir) > 0.99985) return;
+    currentSunDir.copy(dir).normalize();
+    if (Math.abs(currentSunDir.y) > 0.98) {
+      lightRight.set(1, 0, 0);
+    } else {
+      lightRight.crossVectors(worldUp, currentSunDir).normalize();
+    }
+    lightUp.crossVectors(currentSunDir, lightRight).normalize();
+    lastSnapU = Number.NaN;
+  };
+
   const updateShadowFocus = (playerPos: THREE.Vector3, halfExtent: number, sunDist: number): void => {
     const texelSize = (halfExtent * 2) / SHADOW_MAP_RES;
     focusScratch.set(playerPos.x, 0, playerPos.z);
 
     const u = Math.round(focusScratch.dot(lightRight) / texelSize) * texelSize;
     const v = Math.round(focusScratch.dot(lightUp) / texelSize) * texelSize;
-    const w = Math.round(focusScratch.dot(SUN_DIRECTION) * 0.5) * 2.0;
+    const w = Math.round(focusScratch.dot(currentSunDir) * 0.5) * 2.0;
 
     if (u === lastSnapU && v === lastSnapV && w === lastSnapW) return;
     lastSnapU = u;
@@ -412,11 +472,11 @@ function buildFixedLights(scene: THREE.Scene): SunShadowRig {
       .set(0, 0, 0)
       .addScaledVector(lightRight, u)
       .addScaledVector(lightUp, v)
-      .addScaledVector(SUN_DIRECTION, w);
+      .addScaledVector(currentSunDir, w);
 
     sun.target.position.copy(snappedTarget);
     sun.target.updateMatrixWorld();
-    sun.position.copy(snappedTarget).addScaledVector(SUN_DIRECTION, sunDist);
+    sun.position.copy(snappedTarget).addScaledVector(currentSunDir, sunDist);
     sun.updateMatrixWorld();
   };
 
@@ -469,6 +529,7 @@ function buildFixedLights(scene: THREE.Scene): SunShadowRig {
           entry.light.intensity = i <= 2 ? 18 : 0;
         }
       } else {
+        updateSunDirectionBasis(SUN_DIRECTION);
         hemi.color.setHex(0xffa987);
         hemi.groundColor.setHex(0x261f47);
         hemi.intensity = 0.88;
@@ -485,6 +546,22 @@ function buildFixedLights(scene: THREE.Scene): SunShadowRig {
           entry.light.position.set(entry.basePos[0], entry.basePos[1], entry.basePos[2]);
           entry.light.intensity = entry.baseIntensity;
         }
+      }
+    },
+    applyAtmosphere(atmo: AtmosphereLightingOutput, clubActive: boolean): void {
+      updateSunDirectionBasis(atmo.sunDir);
+      hemi.color.copy(atmo.hemiSkyColor);
+      hemi.groundColor.copy(atmo.hemiGroundColor);
+      hemi.intensity = atmo.hemiIntensity;
+      sun.color.copy(atmo.sunColor);
+      sun.intensity = atmo.sunIntensity;
+      rim.color.copy(atmo.rimColor);
+      rim.intensity = atmo.rimIntensity;
+
+      const startIdx = clubActive ? 2 : 0;
+      for (let i = startIdx; i < accentLights.length; i++) {
+        const entry = accentLights[i];
+        entry.light.intensity = entry.baseIntensity * atmo.accentScale;
       }
     },
     updateBackroomsLights(playerPos: THREE.Vector3, ceilY: number): void {
@@ -1795,6 +1872,10 @@ export function buildWorld(
     cityEraRoot.add(initialCityChildren[i]);
   }
   populateHandsOnWorldProps(cityEraRoot, grabbables);
+  const atmosphere = new AtmosphereWeatherSystem(cityEraRoot);
+  if (config.weatherHooks) {
+    atmosphere.bindCallbacks(config.weatherHooks);
+  }
   markWorldRoot(cityEraRoot);
   scene.add(cityEraRoot);
 
@@ -1998,17 +2079,27 @@ export function buildWorld(
       fog.color.setHex(0x231e0d);
       fog.density = 0.019;
     } else if (is1986) {
-      (skyMat.uniforms.uZenithColor.value as THREE.Color).set('#131136');
-      (skyMat.uniforms.uMidColor.value as THREE.Color).set('#6f2c6c');
-      (skyMat.uniforms.uHorizonColor.value as THREE.Color).set('#ff7b4d');
-      (skyMat.uniforms.uSunColor.value as THREE.Color).set('#ffd38a');
-      fog.color.setHex(0x3a2042);
-      fog.density = 0.0017;
+      const atmo = atmosphere.output;
+      (skyMat.uniforms.uSunDir.value as THREE.Vector3).copy(atmo.sunDir);
+      (skyMat.uniforms.uZenithColor.value as THREE.Color).copy(atmo.skyZenith);
+      (skyMat.uniforms.uMidColor.value as THREE.Color).copy(atmo.skyMid);
+      (skyMat.uniforms.uHorizonColor.value as THREE.Color).copy(atmo.skyHorizon);
+      (skyMat.uniforms.uSunColor.value as THREE.Color).copy(atmo.skySunColor);
+      skyMat.uniforms.uStarVisibility.value = atmo.starVisibility;
+      skyMat.uniforms.uCloudDarkness.value = atmo.cloudDarkness;
+      skyMat.uniforms.uLightningFlash.value = atmo.lightningFlash;
+      fog.color.copy(atmo.fogColor);
+      fog.density = atmo.fogDensity;
+      sunShadow.applyAtmosphere(atmo, false);
     } else {
+      (skyMat.uniforms.uSunDir.value as THREE.Vector3).copy(SUN_DIRECTION);
       (skyMat.uniforms.uZenithColor.value as THREE.Color).set('#1b374f');
       (skyMat.uniforms.uMidColor.value as THREE.Color).set('#6e6b43');
       (skyMat.uniforms.uHorizonColor.value as THREE.Color).set('#f0a854');
       (skyMat.uniforms.uSunColor.value as THREE.Color).set('#ffe5a3');
+      skyMat.uniforms.uStarVisibility.value = 0.0;
+      skyMat.uniforms.uCloudDarkness.value = 0.0;
+      skyMat.uniforms.uLightningFlash.value = 0.0;
       fog.color.setHex(0x63553a);
       fog.density = 0.00155;
     }
@@ -2300,6 +2391,18 @@ export function buildWorld(
       vrModeEnabled = enabled;
       sunShadow.setVrMode(enabled, playerPos);
     },
+    getAtmosphereSnapshot() {
+      return atmosphere.getSnapshot();
+    },
+    setTimeOfDayPreset(preset) {
+      atmosphere.setTimePreset(preset);
+    },
+    setWeatherMode(mode) {
+      atmosphere.setWeatherMode(mode);
+    },
+    triggerLightningNow() {
+      atmosphere.triggerLightningNow();
+    },
     update(elapsed: number, dt: number, playerPos: THREE.Vector3, viewForward?: THREE.Vector3): void {
       if (currentEra === 'orbit') {
         setShadowPassPaused(true);
@@ -2366,10 +2469,34 @@ export function buildWorld(
       skyMesh.visible = !exteriorHidden;
       setShadowPassPaused(exteriorHidden);
 
+      const clubLightHint = nightclub.getDynamicLightHint(elapsed, playerPos);
       if (georgianF2LightingActive) {
+        atmosphere.setRainVisible(false);
         sunShadow.updateBackroomsLights(playerPos, georgianF2CeilY);
       } else {
-        sunShadow.updateClubLights(nightclub.getDynamicLightHint(elapsed, playerPos));
+        atmosphere.update(dt, playerPos, !exteriorHidden, vrModeEnabled);
+        const atmo = atmosphere.output;
+        sunShadow.updateClubLights(clubLightHint);
+        sunShadow.applyAtmosphere(atmo, clubLightHint.active);
+        fog.color.copy(atmo.fogColor);
+        fog.density = atmo.fogDensity;
+
+        skyMat.uniforms.uTime.value = elapsed;
+        (skyMat.uniforms.uSunDir.value as THREE.Vector3).copy(atmo.sunDir);
+        (skyMat.uniforms.uZenithColor.value as THREE.Color).copy(atmo.skyZenith);
+        (skyMat.uniforms.uMidColor.value as THREE.Color).copy(atmo.skyMid);
+        (skyMat.uniforms.uHorizonColor.value as THREE.Color).copy(atmo.skyHorizon);
+        (skyMat.uniforms.uSunColor.value as THREE.Color).copy(atmo.skySunColor);
+        skyMat.uniforms.uStarVisibility.value = atmo.starVisibility;
+        skyMat.uniforms.uCloudDarkness.value = atmo.cloudDarkness;
+        skyMat.uniforms.uLightningFlash.value = atmo.lightningFlash;
+        (skyMat.uniforms.uLightningDir.value as THREE.Vector3).copy(atmo.lightningDir);
+
+        (oceanMat.uniforms.uSunDir.value as THREE.Vector3).copy(atmo.sunDir);
+        (oceanMat.uniforms.uDeepColor.value as THREE.Color).copy(atmo.oceanDeep);
+        (oceanMat.uniforms.uShallowColor.value as THREE.Color).copy(atmo.oceanShallow);
+        (oceanMat.uniforms.uSkyReflectColor.value as THREE.Color).copy(atmo.oceanSkyReflect);
+        (oceanMat.uniforms.uSunColor.value as THREE.Color).copy(atmo.oceanSunColor);
       }
       if (exteriorHidden) {
         // Inside windowless Club Eclipse or Georgian 2. Stock corridor: skip ocean shader, shadow pass & outdoor districts!
@@ -2387,9 +2514,10 @@ export function buildWorld(
         subsystems[i].update(elapsed, dt, playerPos);
       }
 
-      // Subtle deterministic neon hum on hotel signs
+      // Subtle deterministic neon hum on hotel signs (brighter during Neon-Nacht)
+      const neonScale = atmosphere.output.neonPulseScale;
       for (let i = 0; i < neonSignMaterials.length; i++) {
-        const pulse = 1.42 + Math.sin(elapsed * 2.4 + i * 1.7) * 0.08;
+        const pulse = (1.42 + Math.sin(elapsed * 2.4 + i * 1.7) * 0.08) * neonScale;
         neonSignMaterials[i].emissiveIntensity = pulse;
       }
     },

@@ -36,6 +36,7 @@ export class HudController {
   private readonly wakeEyelidEl: HTMLElement;
   private readonly cameraEl: HTMLElement;
   private readonly audioEl: HTMLElement;
+  private readonly weatherEl: HTMLElement;
   private readonly weaponEl: HTMLElement;
   private readonly zoneEl: HTMLElement;
   private readonly promptEl: HTMLElement;
@@ -80,6 +81,7 @@ export class HudController {
     this.wakeEyelidEl = this.getEl('wake-eyelid-overlay');
     this.cameraEl = this.getEl('hud-camera');
     this.audioEl = this.getEl('hud-audio');
+    this.weatherEl = this.getEl('hud-weather');
     this.weaponEl = this.getEl('hud-weapon');
     this.zoneEl = this.getEl('hud-zone');
     this.promptEl = this.getEl('hud-prompt');
@@ -338,10 +340,10 @@ export class HudController {
         this.controlsHintEl.textContent = state.isBicycle
           ? '[WASD] Radfahren · [Shift] Sprint & Klingel · [Leertaste] Bunny-Hop · [F] Absteigen · [M] Synth · [Esc] Pause'
           : state.isDelorean
-            ? `[WASD] Fahren · [Shift] ${jumpLabel} · [Leertaste] Drift · [F] Aussteigen · [M] Synth · [Esc] Pause`
+            ? `[WASD] Fahren · [Shift] ${jumpLabel} · [Leertaste] Drift · [R] Radio · [F] Aussteigen · [M] Ton · [Esc] Pause`
             : state.isKitt
-              ? '[WASD] Fahren · [Shift] Turbo-Boost · [Leertaste] Drift · [F] Aussteigen · [M] Synth · [Esc] Pause'
-              : '[WASD] Fahren · [Leertaste] Handbremse/Drift · [F] Aussteigen · [M] Synth · [Esc] Pause';
+              ? '[WASD] Fahren · [Shift] Turbo-Boost · [Leertaste] Drift · [R] Radio · [F] Aussteigen · [M] Ton · [Esc] Pause'
+              : '[WASD] Fahren · [Leertaste] Handbremse/Drift · [R] Radio · [F] Aussteigen · [M] Ton · [Esc] Pause';
       } else {
         this.cameraEl.textContent =
           state.cameraMode === 'first' ? 'Kamera: 1. Person' : 'Kamera: 3. Person';
@@ -372,9 +374,30 @@ export class HudController {
       prev.health = state.health;
     }
 
-    if (prev.musicEnabled !== state.musicEnabled) {
-      this.audioEl.textContent = state.musicEnabled ? 'Synth: An' : 'Synth: Aus';
+    if (
+      prev.musicEnabled !== state.musicEnabled ||
+      prev.radioStationLabel !== state.radioStationLabel
+    ) {
+      if (state.radioStationLabel) {
+        this.audioEl.textContent = state.musicEnabled
+          ? `📻 ${state.radioStationLabel}`
+          : '📻 Radio: Aus';
+        this.audioEl.classList.remove('hidden');
+      } else {
+        this.audioEl.classList.add('hidden');
+      }
       prev.musicEnabled = state.musicEnabled;
+      prev.radioStationLabel = state.radioStationLabel;
+    }
+
+    if (prev.weatherClockLabel !== state.weatherClockLabel) {
+      if (state.weatherClockLabel) {
+        this.weatherEl.textContent = state.weatherClockLabel;
+        this.weatherEl.classList.remove('hidden');
+      } else {
+        this.weatherEl.classList.add('hidden');
+      }
+      prev.weatherClockLabel = state.weatherClockLabel;
     }
 
     if (prev.weaponName !== state.weaponName || prev.weaponAmmo !== state.weaponAmmo) {

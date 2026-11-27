@@ -23,7 +23,8 @@
             <span class="status-pill status-health" id="hud-health">♥ 100</span>
             <span class="status-pill status-flux hidden" id="hud-flux"></span>
             <span class="status-pill" id="hud-camera">Kamera: 3. Person</span>
-            <span class="status-pill" id="hud-audio">Synth: An</span>
+            <span class="status-pill hidden" id="hud-audio">📻 Synthwave FM</span>
+            <span class="status-pill" id="hud-weather">🌇 18:10 · Klar</span>
             <span class="status-pill hidden" id="hud-weapon"></span>
           </div>
         </div>
@@ -132,7 +133,8 @@
             <div><kbd>F</kbd> / <kbd>E</kbd><span>Interagieren / Einkaufen</span></div>
             <div><kbd>LMB</kbd> / <kbd>1-6</kbd><span>Waffe abfeuern / wechseln</span></div>
             <div><kbd>V</kbd><span>1. / 3. Person</span></div>
-            <div><kbd>M</kbd><span>80er-Synth An / Aus</span></div>
+            <div><kbd>M</kbd><span>80er-Synth / Radio An/Aus</span></div>
+            <div><kbd>R</kbd> / <kbd>Mausrad</kbd><span>Autoradio-Sender wechseln</span></div>
             <div><kbd>Alt + D</kbd><span>Dev-Panel</span></div>
             <div><kbd>Esc</kbd><span>Pause-Menü</span></div>
           </div>
@@ -226,6 +228,36 @@
               VR-Grafik wechseln ([R3])
             </button>
           </div>
+        </div>
+
+        <div class="dev-section">
+          <div class="dev-section-label">Tageszeit &amp; Wetter</div>
+          <div class="dev-readout" style="margin-bottom: 8px;">
+            <div class="dev-readout-line">
+              <span class="dev-readout-key">Status</span>
+              <span id="dev-panel-weather" class="dev-readout-val">18:10 · Golden Hour · Klar</span>
+            </div>
+          </div>
+          <div class="dev-money-presets" style="margin-bottom: 6px;">
+            <button id="dev-time-auto" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Auto</button>
+            <button id="dev-time-afternoon" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Tag</button>
+            <button id="dev-time-golden" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Sunset</button>
+            <button id="dev-time-night" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Nacht</button>
+          </div>
+          <div class="dev-money-presets">
+            <button id="dev-weather-auto" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Auto</button>
+            <button id="dev-weather-clear" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Klar</button>
+            <button id="dev-weather-rain" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Regen</button>
+            <button id="dev-weather-storm" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Gewitter</button>
+          </div>
+          <button
+            id="dev-weather-lightning"
+            class="dev-btn dev-btn-secondary"
+            type="button"
+            style="width: 100%; margin-top: 6px;"
+          >
+            ⚡ Blitz &amp; Donner auslösen
+          </button>
         </div>
 
         <div class="dev-section">

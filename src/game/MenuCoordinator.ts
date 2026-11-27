@@ -130,6 +130,36 @@ export class MenuCoordinator {
         deps.audio.playUiClick();
         return this.vr.getQualitySummaryLabel();
       },
+      onSetTimeOfDayPreset: (preset) => {
+        deps.world.setTimeOfDayPreset?.(preset);
+        deps.audio.playUiClick();
+        const label =
+          preset === 'auto'
+            ? 'Dynamischer Zyklus'
+            : preset === 'afternoon'
+              ? 'Nachmittag'
+              : preset === 'golden'
+                ? 'Golden Hour'
+                : 'Neon-Nacht';
+        this.showToast(`🕒 Tageszeit: ${label}`);
+      },
+      onSetWeatherMode: (mode) => {
+        deps.world.setWeatherMode?.(mode);
+        deps.audio.playUiClick();
+        const label =
+          mode === 'auto'
+            ? 'Dynamisches Miami-Wetter'
+            : mode === 'clear'
+              ? 'Klar'
+              : mode === 'rain'
+                ? 'Tropischer Regenschauer'
+                : 'Miami-Sommergewitter';
+        this.showToast(`🌦️ Wetter: ${label}`);
+      },
+      onTriggerLightning: () => {
+        deps.world.triggerLightningNow?.();
+        this.showToast('⚡ Fernes Wetterleuchten & Donner ausgelöst!');
+      },
     });
 
     this.safeSpaceUi = new SafeSpaceUi({

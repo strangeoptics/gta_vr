@@ -20,6 +20,7 @@ export interface InputControllerHooks {
   onFirePress: () => void;
   onAltFirePress?: () => void;
   onCycleWeapon: (delta: 1 | -1) => void;
+  onCycleRadio?: (delta: 1 | -1) => void;
   onSelectWeaponSlot: (slotIndex: number) => void;
 }
 
@@ -38,6 +39,7 @@ export class InputController {
     interactPressed: false,
     toggleCameraPressed: false,
     toggleMusicPressed: false,
+    cycleRadioPressed: false,
   };
 
   public isFireHeld = false;
@@ -75,6 +77,7 @@ export class InputController {
   public clearOneShotFlags(): void {
     this.state.interactPressed = false;
     this.state.toggleCameraPressed = false;
+    this.state.cycleRadioPressed = false;
   }
 
   public dispose(): void {
@@ -140,12 +143,16 @@ export class InputController {
   private readonly onWheel = (e: WheelEvent): void => {
     if (
       this.hooks.isPaused() ||
-      this.hooks.isDriving() ||
       document.pointerLockElement !== this.canvas
     ) {
       return;
     }
-    this.hooks.onCycleWeapon(e.deltaY > 0 ? 1 : -1);
+    const delta: 1 | -1 = e.deltaY > 0 ? 1 : -1;
+    if (this.hooks.isDriving()) {
+      this.hooks.onCycleRadio?.(delta);
+      return;
+    }
+    this.hooks.onCycleWeapon(delta);
   };
 
   private readonly onMouseMove = (e: MouseEvent): void => {
@@ -248,6 +255,9 @@ export class InputController {
         break;
       case 'KeyV':
         this.state.toggleCameraPressed = true;
+        break;
+      case 'KeyR':
+        this.state.cycleRadioPressed = true;
         break;
       case 'Digit1':
       case 'Digit2':
