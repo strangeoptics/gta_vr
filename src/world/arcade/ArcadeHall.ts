@@ -37,7 +37,8 @@ import {
   getArcadeFacadeSignTexture,
   getArcadePosterTexture,
   getCabinetMarqueeTexture,
-  getDecoScreenTexture,
+  getDecoMarqueeAtlasTexture,
+  getDecoScreenAtlasTexture,
 } from './ArcadeTextures';
 
 export interface ArcadeHallBuildContext extends BuildKitContext {
@@ -53,6 +54,31 @@ export interface ArcadeHallHandle {
   dispose(): void;
 }
 
+function createAtlasRowPlaneGeometry(
+  width: number,
+  height: number,
+  rowIndex: number,
+  totalRows: number
+): THREE.PlaneGeometry {
+  const geo = new THREE.PlaneGeometry(width, height);
+  const uv = geo.attributes.uv;
+  const pad = 0.0015;
+  const vMax = 1 - rowIndex / totalRows - pad;
+  const vMin = 1 - (rowIndex + 1) / totalRows + pad;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setY(i, uv.getY(i) > 0.5 ? vMax : vMin);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+interface CabinetScreenBinding {
+  readonly marqueeMat: THREE.Material;
+  readonly screenMat: THREE.Material;
+  readonly atlasRow?: number;
+  readonly atlasTotalRows?: number;
+}
+
 function placeArcadeCabinetMesh(
   intKit: WorldBuilder,
   x: number,
@@ -60,29 +86,13 @@ function placeArcadeCabinetMesh(
   facing: '+X' | '+Z' | '-Z',
   bodyHex: number,
   accentHex: number,
-  marqueeTex: THREE.CanvasTexture,
-  screenTex: THREE.CanvasTexture,
+  binding: CabinetScreenBinding,
   isHero: boolean,
   tag: string
 ): void {
   const bodyMat = getSolidMaterial(bodyHex, 0.52, 0.14);
   const darkTrimMat = getSolidMaterial(0x110e1c, 0.65, 0.2);
   const neonTrimMat = createNeonMaterial(accentHex, 1.45);
-  const marqueeMat = new THREE.MeshStandardMaterial({
-    map: marqueeTex,
-    emissive: new THREE.Color(accentHex),
-    emissiveMap: marqueeTex,
-    emissiveIntensity: 0.95,
-    roughness: 0.35,
-  });
-  const screenMat = new THREE.MeshStandardMaterial({
-    map: screenTex,
-    emissive: new THREE.Color(0xffffff),
-    emissiveMap: screenTex,
-    emissiveIntensity: isHero ? 0.82 : 0.68,
-    roughness: 0.22,
-    metalness: 0.05,
-  });
 
   const baseY = ARCADE_FLOOR_Y;
   const cabH = 1.98;
@@ -131,34 +141,33 @@ function placeArcadeCabinetMesh(
     tier: 'detail',
   });
 
-  // Front CRT screen plane (flush +0.02m in front of cabinet face to avoid Z-fighting)
-  const screenGeo = new THREE.PlaneGeometry(0.68, 0.52);
-  const screenMesh = new THREE.Mesh(screenGeo, screenMat);
-  if (facing === '+X') {
-    screenMesh.position.set(x + cabD * 0.5 + 0.02, baseY + 1.38, z);
-    screenMesh.rotation.y = Math.PI * 0.5;
-  } else if (facing === '+Z') {
-    screenMesh.position.set(x, baseY + 1.38, z + cabD * 0.5 + 0.02);
-  } else {
-    screenMesh.position.set(x, baseY + 1.38, z - cabD * 0.5 - 0.02);
-    screenMesh.rotation.y = Math.PI;
-  }
-  screenMesh.name = `${tag}:CRT`;
-  intKit.group.add(screenMesh);
+  // Front CRT screen & illuminated marquee header (batched via WorldBuilder for zero extra draw calls!)
+  const faceX = facing === '+X' ? x + cabD * 0.5 + 0.02 : x;
+  const faceZ = facing === '+Z' ? z + cabD * 0.5 + 0.02 : facing === '-Z' ? z - cabD * 0.5 - 0.02 : z;
+  const rotY = facing === '+X' ? Math.PI * 0.5 : facing === '-Z' ? Math.PI : 0;
 
-  // Top illuminated marquee header
-  const marqGeo = new THREE.PlaneGeometry(0.78, 0.22);
-  const marqMesh = new THREE.Mesh(marqGeo, marqueeMat);
-  if (facing === '+X') {
-    marqMesh.position.set(x + cabD * 0.5 + 0.02, baseY + 1.82, z);
-    marqMesh.rotation.y = Math.PI * 0.5;
-  } else if (facing === '+Z') {
-    marqMesh.position.set(x, baseY + 1.82, z + cabD * 0.5 + 0.02);
-  } else {
-    marqMesh.position.set(x, baseY + 1.82, z - cabD * 0.5 - 0.02);
-    marqMesh.rotation.y = Math.PI;
-  }
-  intKit.group.add(marqMesh);
+  const hasAtlas = binding.atlasRow !== undefined && binding.atlasTotalRows !== undefined;
+  const screenGeo = hasAtlas
+    ? createAtlasRowPlaneGeometry(0.68, 0.52, binding.atlasRow!, binding.atlasTotalRows!)
+    : new THREE.PlaneGeometry(0.68, 0.52);
+  intKit.addStaticGeometry(screenGeo, binding.screenMat, faceX, baseY + 1.38, faceZ, {
+    rotY,
+    castShadow: false,
+    receiveShadow: false,
+    tier: isHero ? 'shell' : 'detail',
+    tag: `${tag}:CRT`,
+  });
+
+  const marqGeo = hasAtlas
+    ? createAtlasRowPlaneGeometry(0.78, 0.22, binding.atlasRow!, binding.atlasTotalRows!)
+    : new THREE.PlaneGeometry(0.78, 0.22);
+  intKit.addStaticGeometry(marqGeo, binding.marqueeMat, faceX, baseY + 1.82, faceZ, {
+    rotY,
+    castShadow: false,
+    receiveShadow: false,
+    tier: isHero ? 'shell' : 'detail',
+    tag: `${tag}:Marquee`,
+  });
 
   // Thin vertical neon edge trims on hero cabinets
   if (isHero) {
@@ -430,6 +439,21 @@ export function buildArcadeHall(ctx: ArcadeHallBuildContext): ArcadeHallHandle {
   for (const spec of HERO_CABINETS) {
     const marqueeTex = getCabinetMarqueeTexture(spec.id, spec.title, spec.accentCss);
     const screenTex = controller.getScreenTexture(spec.id);
+    const heroMarqueeMat = new THREE.MeshStandardMaterial({
+      map: marqueeTex,
+      emissive: new THREE.Color(spec.accentHex),
+      emissiveMap: marqueeTex,
+      emissiveIntensity: 0.95,
+      roughness: 0.35,
+    });
+    const heroScreenMat = new THREE.MeshStandardMaterial({
+      map: screenTex,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: screenTex,
+      emissiveIntensity: 0.82,
+      roughness: 0.22,
+      metalness: 0.05,
+    });
     placeArcadeCabinetMesh(
       intKit,
       spec.x,
@@ -437,8 +461,7 @@ export function buildArcadeHall(ctx: ArcadeHallBuildContext): ArcadeHallHandle {
       '+X',
       spec.bodyHex,
       spec.accentHex,
-      marqueeTex,
-      screenTex,
+      { marqueeMat: heroMarqueeMat, screenMat: heroScreenMat },
       true,
       `arcade-hero-${spec.id}`
     );
@@ -458,13 +481,31 @@ export function buildArcadeHall(ctx: ArcadeHallBuildContext): ArcadeHallHandle {
   }
 
   // === 10 DECORATIVE RETRO CABINETS ALONG NORTH & SOUTH WALLS ===
+  // Packed into 2 shared texture atlases (2 batched draw calls instead of 20 unbatched meshes & textures)
   const decoSpecs = [
-    { title: 'VICE FIGHTER', accent: 0xff3e9d, css: '#ff3e9d', body: 0x26143a },
-    { title: 'MIAMI DRIFT', accent: 0x2cf6ff, css: '#2cf6ff', body: 0x14263a },
-    { title: 'CYBER KONG', accent: 0xfacc15, css: '#facc15', body: 0x2a2012 },
-    { title: 'LASER QUEST', accent: 0x4ade80, css: '#4ade80', body: 0x132b22 },
-    { title: 'NEON NINJA', accent: 0xa855f7, css: '#a855f7', body: 0x221438 },
+    { title: 'VICE FIGHTER', accent: 0xff3e9d, accentCss: '#ff3e9d', body: 0x26143a },
+    { title: 'MIAMI DRIFT', accent: 0x2cf6ff, accentCss: '#2cf6ff', body: 0x14263a },
+    { title: 'CYBER KONG', accent: 0xfacc15, accentCss: '#facc15', body: 0x2a2012 },
+    { title: 'LASER QUEST', accent: 0x4ade80, accentCss: '#4ade80', body: 0x132b22 },
+    { title: 'NEON NINJA', accent: 0xa855f7, accentCss: '#a855f7', body: 0x221438 },
   ];
+  const decoMarqueeAtlasTex = getDecoMarqueeAtlasTexture(decoSpecs);
+  const decoScreenAtlasTex = getDecoScreenAtlasTexture(decoSpecs);
+  const decoMarqueeAtlasMat = new THREE.MeshStandardMaterial({
+    map: decoMarqueeAtlasTex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: decoMarqueeAtlasTex,
+    emissiveIntensity: 0.92,
+    roughness: 0.35,
+  });
+  const decoScreenAtlasMat = new THREE.MeshStandardMaterial({
+    map: decoScreenAtlasTex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: decoScreenAtlasTex,
+    emissiveIntensity: 0.68,
+    roughness: 0.22,
+    metalness: 0.05,
+  });
 
   // 5 along North wall (facing +Z)
   for (let i = 0; i < 5; i++) {
@@ -478,8 +519,12 @@ export function buildArcadeHall(ctx: ArcadeHallBuildContext): ArcadeHallHandle {
       '+Z',
       d.body,
       d.accent,
-      getCabinetMarqueeTexture(`deco-n-${i}`, d.title, d.css),
-      getDecoScreenTexture(i, d.css, d.title),
+      {
+        marqueeMat: decoMarqueeAtlasMat,
+        screenMat: decoScreenAtlasMat,
+        atlasRow: i,
+        atlasTotalRows: decoSpecs.length,
+      },
       false,
       `arcade-deco-n-${i}`
     );
@@ -487,7 +532,8 @@ export function buildArcadeHall(ctx: ArcadeHallBuildContext): ArcadeHallHandle {
 
   // 5 along South-West wall (facing -Z)
   for (let i = 0; i < 5; i++) {
-    const d = decoSpecs[(i + 2) % decoSpecs.length];
+    const specIdx = (i + 2) % decoSpecs.length;
+    const d = decoSpecs[specIdx];
     const cx = -42.0 + i * 2.4;
     const cz = ARCADE_INT_MAX_Z - 0.9;
     placeArcadeCabinetMesh(
@@ -497,8 +543,12 @@ export function buildArcadeHall(ctx: ArcadeHallBuildContext): ArcadeHallHandle {
       '-Z',
       d.body,
       d.accent,
-      getCabinetMarqueeTexture(`deco-s-${i}`, d.title, d.css),
-      getDecoScreenTexture(i + 5, d.css, d.title),
+      {
+        marqueeMat: decoMarqueeAtlasMat,
+        screenMat: decoScreenAtlasMat,
+        atlasRow: specIdx,
+        atlasTotalRows: decoSpecs.length,
+      },
       false,
       `arcade-deco-s-${i}`
     );

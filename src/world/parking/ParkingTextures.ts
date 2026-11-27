@@ -157,23 +157,53 @@ export function getEntrySignTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Per-level painted wall sign ("EG", "EBENE 1", "EBENE 2", "DACHDECK").
+ * Packed vertical 4-row texture atlas for all parking deck level signs
+ * ("EG", "EBENE 1", "EBENE 2", "DACHDECK") -> 1 texture + 1 material + 1 draw call.
  */
-export function getLevelBadgeTexture(levelText: string, accentHex: string): THREE.CanvasTexture {
-  return getCachedTexture(`parking-level-badge-${levelText}`, () => {
-    const [c, ctx] = createCanvas(256, 128);
-    ctx.fillStyle = '#1a1d2b';
-    ctx.fillRect(0, 0, 256, 128);
-    ctx.fillStyle = accentHex;
-    ctx.fillRect(0, 0, 256, 18);
-    ctx.fillRect(0, 110, 256, 18);
+export function getLevelBadgeAtlasTexture(
+  levels: ReadonlyArray<readonly [string, string]>
+): THREE.CanvasTexture {
+  return getCachedTexture(`parking-level-badge-atlas-${levels.length}`, () => {
+    const rowW = 256;
+    const rowH = 128;
+    const [c, ctx] = createCanvas(rowW, rowH * levels.length);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 48px "Impact", "Arial Black", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(levelText, 128, 66);
+    for (let i = 0; i < levels.length; i++) {
+      const [levelText, accentHex] = levels[i];
+      const y0 = i * rowH;
 
+      ctx.fillStyle = '#1a1d2b';
+      ctx.fillRect(0, y0, rowW, rowH);
+      ctx.fillStyle = accentHex;
+      ctx.fillRect(0, y0, rowW, 18);
+      ctx.fillRect(0, y0 + rowH - 18, rowW, 18);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 48px "Impact", "Arial Black", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(levelText, rowW * 0.5, y0 + 66);
+    }
+
+    const tex = makeCanvasTexture(c);
+    tex.anisotropy = 2;
+    return tex;
+  });
+}
+
+/**
+ * Alternating red/white striped barrier arm texture so the animated entry gate
+ * renders in 1 draw call instead of 8 separate segment meshes.
+ */
+export function getBarrierStripeTexture(): THREE.CanvasTexture {
+  return getCachedTexture('parking-barrier-stripes-v1', () => {
+    const [c, ctx] = createCanvas(256, 32);
+    const segCount = 8;
+    const segW = 256 / segCount;
+    for (let i = 0; i < segCount; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#dc2626' : '#e5e7eb';
+      ctx.fillRect(i * segW, 0, segW, 32);
+    }
     const tex = makeCanvasTexture(c);
     tex.anisotropy = 2;
     return tex;

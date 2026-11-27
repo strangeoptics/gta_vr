@@ -56,10 +56,23 @@ export class ArcadeCabinetController {
 
   private hooks: ArcadeHooks | null = null;
   private activeId: ArcadeGameId | null = null;
+  private activeCabinet: ManagedCabinet | null = null;
   private activePaidCoin = false;
   private prevActionDown = false;
   private gameOverRestartTimer = 0;
   private lastAttractDrawTime = -1;
+
+  // Pre-allocated game update callbacks (zero hot-loop allocations)
+  private readonly gameCallbacks = {
+    onSfx: (kind: Parameters<ArcadeSfx['play']>[0]): void => {
+      this.sfx.play(kind);
+    },
+    onGameOver: (finalScore: number): void => {
+      if (this.activeCabinet) {
+        this.handleGameOver(this.activeCabinet, finalScore);
+      }
+    },
+  };
 
   // Compact, dirty-checked German HUD bar shown at the bottom during active arcade play
   private readonly hudEl: HTMLDivElement;
@@ -226,10 +239,8 @@ export class ArcadeCabinetController {
     this.inputScratch.actionJustPressed = actionJustPressed;
 
     const clampedDt = Math.min(dt, 0.05);
-    cab.game.update(clampedDt, this.inputScratch, {
-      onSfx: (kind) => this.sfx.play(kind),
-      onGameOver: (finalScore) => this.handleGameOver(cab, finalScore),
-    });
+    this.activeCabinet = cab;
+    cab.game.update(clampedDt, this.inputScratch, this.gameCallbacks);
 
     cab.game.render(cab.ctx, this.highscores.getTopScore(cab.spec.id));
     cab.texture.needsUpdate = true;

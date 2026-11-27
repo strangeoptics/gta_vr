@@ -49,10 +49,11 @@ import {
   type ParkingMissionTargetBlip,
 } from './ParkingMissionController';
 import {
+  getBarrierStripeTexture,
   getBrutalistConcreteTexture,
   getConcreteDeckTexture,
   getEntrySignTexture,
-  getLevelBadgeTexture,
+  getLevelBadgeAtlasTexture,
   getRooftopSignTexture,
 } from './ParkingTextures';
 
@@ -74,16 +75,32 @@ export interface ParkingGarageHandle {
 
 const RAMP_PLAYER_STEPS = 20;
 
+function createAtlasRowPlaneGeometry(
+  width: number,
+  height: number,
+  rowIndex: number,
+  totalRows: number
+): THREE.PlaneGeometry {
+  const geo = new THREE.PlaneGeometry(width, height);
+  const uv = geo.attributes.uv;
+  const pad = 0.002;
+  const vMax = 1 - rowIndex / totalRows - pad;
+  const vMin = 1 - (rowIndex + 1) / totalRows + pad;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setY(i, uv.getY(i) > 0.5 ? vMax : vMin);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
 /**
  * Adds a smooth visual inclined ramp slab plus stepped player colliders (`<= 0.21 m` rise)
  * so both vehicles (via analytical `getParkingGarageSurfaceHeight`) and on-foot players
- * can traverse between decks cleanly.
+ * can traverse between decks cleanly. Batched directly into `detailWb` (0 extra draw calls).
  */
 function buildDrivingRamp(
-  scene: THREE.Scene,
-  rampGroup: THREE.Group,
+  detailWb: WorldBuilder,
   colliders: AABB[],
-  worldMeshes: THREE.Object3D[],
   ramp: RampSpec,
   deckMat: THREE.Material,
   curbMat: THREE.Material
@@ -103,24 +120,25 @@ function buildDrivingRamp(
   const angle = Math.atan2(rise, runLen) * (dz < 0 ? 1 : -1);
 
   const rampGeo = new THREE.BoxGeometry(rampW, SLAB_THICKNESS, slopeLen);
-  const rampMesh = new THREE.Mesh(rampGeo, deckMat);
-  rampMesh.name = `ParkingGarage:ramp-${ramp.fromDeck}-${ramp.toDeck}`;
-  rampMesh.position.set(cx, cy - SLAB_THICKNESS * 0.5, cz);
-  rampMesh.rotation.x = angle;
-  rampMesh.castShadow = false;
-  rampMesh.receiveShadow = false;
-  rampGroup.add(rampMesh);
-  worldMeshes.push(rampMesh);
+  detailWb.addStaticGeometry(rampGeo, deckMat, cx, cy - SLAB_THICKNESS * 0.5, cz, {
+    rotX: angle,
+    castShadow: false,
+    receiveShadow: false,
+    cameraBlock: true,
+    tag: `parking-ramp-${ramp.fromDeck}-${ramp.toDeck}`,
+  });
 
   // Inner low concrete wheel-guard rail along the open interior side of the ramp
   const isEastRamp = ramp.minX > PARK_CENTER_X;
   const guardX = isEastRamp ? ramp.minX + 0.14 : ramp.maxX - 0.14;
   const guardGeo = new THREE.BoxGeometry(0.24, 0.72, slopeLen);
-  const guardMesh = new THREE.Mesh(guardGeo, curbMat);
-  guardMesh.name = `ParkingGarage:ramp-guard-${ramp.fromDeck}-${ramp.toDeck}`;
-  guardMesh.position.set(guardX, cy + 0.32, cz);
-  guardMesh.rotation.x = angle;
-  rampGroup.add(guardMesh);
+  detailWb.addStaticGeometry(guardGeo, curbMat, guardX, cy + 0.32, cz, {
+    rotX: angle,
+    castShadow: false,
+    receiveShadow: false,
+    tier: 'detail',
+    tag: `parking-ramp-guard-${ramp.fromDeck}-${ramp.toDeck}`,
+  });
 
   // Stepped player-only AABB colliders along the ramp (rise = 4.2 / 20 = 0.21 m <= MAX_STEP_HEIGHT)
   const stepZ = dz / RAMP_PLAYER_STEPS;
@@ -139,9 +157,6 @@ function buildDrivingRamp(
       tag: `parking-ramp-${ramp.fromDeck}-${ramp.toDeck}`,
     });
   }
-
-  // Keep scene reference used for future extensions
-  void scene;
 }
 
 /**
@@ -177,7 +192,6 @@ export function buildParkingGarage(ctx: ParkingGarageContext): ParkingGarageHand
   const pillarMat = getSolidMaterial(0x9a948e, 0.85, 0.05);
   const darkMetalMat = getSolidMaterial(0x232732, 0.45, 0.65);
   const yellowPaintMat = getSolidMaterial(0xeab308, 0.62, 0.04);
-  const whitePaintMat = getSolidMaterial(0xe5e7eb, 0.65, 0.04);
   const boothWallMat = getSolidMaterial(0x2a3142, 0.55, 0.25);
   const boothGlassMat = new THREE.MeshStandardMaterial({
     color: 0x8be9fd,
@@ -189,7 +203,11 @@ export function buildParkingGarage(ctx: ParkingGarageContext): ParkingGarageHand
   const neonTubeMat = createNeonMaterial(0xe6f8ff, 1.45);
   const cyanNeonMat = createNeonMaterial(0x2cf6ff, 1.55);
   const pinkNeonMat = createNeonMaterial(0xff3e9d, 1.55);
-  const barrierRedMat = getSolidMaterial(0xdc2626, 0.42, 0.15);
+  const barrierArmMat = new THREE.MeshStandardMaterial({
+    map: getBarrierStripeTexture(),
+    roughness: 0.48,
+    metalness: 0.1,
+  });
 
   // 1. Ground-floor concrete slab (inset from parapets & +0.025 m above sidewalk to avoid Z-fighting)
   shellWb.addBox(
@@ -359,17 +377,9 @@ export function buildParkingGarage(ctx: ParkingGarageContext): ParkingGarageHand
     }
   }
 
-  // 5. Three sloped driving ramps (EG->1, 1->2, 2->3) inside portal-culled interiorGroup
+  // 5. Three sloped driving ramps (EG->1, 1->2, 2->3) batched into portal-culled detailWb
   for (let i = 0; i < PARKING_RAMPS.length; i++) {
-    buildDrivingRamp(
-      ctx.scene,
-      interiorGroup,
-      ctx.colliders,
-      ctx.worldMeshes,
-      PARKING_RAMPS[i],
-      concreteDeckMat,
-      pillarMat
-    );
+    buildDrivingRamp(detailWb, ctx.colliders, PARKING_RAMPS[i], concreteDeckMat, pillarMat);
   }
 
   // 6. Pedestrian Stairwell Tower (South-Center: x ∈ [-84, -76], z ∈ [-65.4, -60.4])
@@ -601,23 +611,25 @@ export function buildParkingGarage(ctx: ParkingGarageContext): ParkingGarageHand
   const barrierPivot = new THREE.Group();
   barrierPivot.name = 'ParkingGarage:barrier-pivot';
   barrierPivot.position.set(ENTRY_BARRIER_X, DECK_YS[0] + 0.92, ENTRY_GATE_Z_MIN + 0.35);
-  const segCount = 8;
-  const segLen = 4.6 / segCount;
-  const segGeo = new THREE.BoxGeometry(0.1, 0.1, segLen - 0.01);
-  for (let s = 0; s < segCount; s++) {
-    const seg = new THREE.Mesh(segGeo, s % 2 === 0 ? barrierRedMat : whitePaintMat);
-    seg.position.set(0, 0, (s + 0.5) * segLen);
-    barrierPivot.add(seg);
-  }
+  // Single striped mesh (1 draw call instead of 8 segment meshes; long axis on X so U maps across all 4 long faces)
+  const barrierArm = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.1, 0.1), barrierArmMat);
+  barrierArm.rotation.y = Math.PI * 0.5;
+  barrierArm.position.set(0, 0, 2.3);
+  barrierPivot.add(barrierArm);
   interiorGroup.add(barrierPivot);
 
   // 9. Interior Detail Layer (PortalCulled): Painted Parking Bays, Level Signs, Neon Ceiling Strips, Wheel Stops
-  const levelBadges: ReadonlyArray<[string, string]> = [
+  const levelBadges: ReadonlyArray<readonly [string, string]> = [
     ['EG', '#22c55e'],
     ['EBENE 1', '#2cf6ff'],
     ['EBENE 2', '#facc15'],
     ['DACHDECK', '#ff3e9d'],
   ];
+  const badgeAtlasMat = new THREE.MeshStandardMaterial({
+    map: getLevelBadgeAtlasTexture(levelBadges),
+    roughness: 0.45,
+    metalness: 0.05,
+  });
 
   for (let d = 0; d < 4; d++) {
     const deckY = DECK_YS[d];
@@ -662,18 +674,21 @@ export function buildParkingGarage(ctx: ParkingGarageContext): ParkingGarageHand
       }
     }
 
-    // Painted Level Badge mounted on stairwell wall facing interior
-    const [badgeText, badgeAccent] = levelBadges[d];
-    const badgeMat = new THREE.MeshStandardMaterial({
-      map: getLevelBadgeTexture(badgeText, badgeAccent),
-      roughness: 0.45,
-      metalness: 0.05,
-    });
-    detailWb.addBox(2.2, 0.95, 0.06, PARK_CENTER_X, deckY + 2.35, STAIR_MIN_Z - 0.06, badgeMat, {
-      castShadow: false,
-      receiveShadow: false,
-      tier: 'detail',
-    });
+    // Painted Level Badge mounted on stairwell wall facing interior (-Z), batched via 4-row atlas
+    detailWb.addStaticGeometry(
+      createAtlasRowPlaneGeometry(2.2, 0.95, d, levelBadges.length),
+      badgeAtlasMat,
+      PARK_CENTER_X,
+      deckY + 2.35,
+      STAIR_MIN_Z - 0.06,
+      {
+        rotY: Math.PI,
+        castShadow: false,
+        receiveShadow: false,
+        tier: 'detail',
+        tag: `parking-level-badge-${d}`,
+      }
+    );
   }
 
   // Pay Machine ("KASSENAUTOMAT") near EG stairwell

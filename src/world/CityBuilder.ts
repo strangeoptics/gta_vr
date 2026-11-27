@@ -2011,7 +2011,7 @@ export function buildWorld(
       shouldShow: (p) => {
         const dx = p.x - -36.0;
         const dz = p.z - 80.0;
-        return dx * dx + dz * dz <= 58 * 58;
+        return dx * dx + dz * dz <= 44 * 44;
       },
     });
   }
@@ -2028,7 +2028,7 @@ export function buildWorld(
       shouldShow: (p) => {
         const dx = p.x - PARK_CENTER_X;
         const dz = p.z - PARK_CENTER_Z;
-        return dx * dx + dz * dz <= 115 * 115;
+        return dx * dx + dz * dz <= 86 * 86;
       },
     });
   }

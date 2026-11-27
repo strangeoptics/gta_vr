@@ -163,44 +163,108 @@ export function getCabinetMarqueeTexture(
   });
 }
 
+export interface DecoCabinetAtlasSpec {
+  readonly title: string;
+  readonly accentCss: string;
+}
+
 /**
- * Static decorative CRT attract screen for background non-playable cabinets.
+ * Packed vertical texture atlas for all decorative arcade cabinet marquees
+ * (1 texture + 1 material + 1 batched draw call instead of 10 separate textures/meshes).
  */
-export function getDecoScreenTexture(variant: number, accentCss: string, title: string): THREE.CanvasTexture {
-  return getCachedTexture(`arcade-deco-screen-${variant}`, () => {
-    const [canvas, ctx] = createCanvas(256, 192);
-    ctx.fillStyle = '#070615';
-    ctx.fillRect(0, 0, 256, 192);
+export function getDecoMarqueeAtlasTexture(
+  specs: readonly DecoCabinetAtlasSpec[]
+): THREE.CanvasTexture {
+  return getCachedTexture(`arcade-deco-marquee-atlas-${specs.length}`, () => {
+    const rowW = 512;
+    const rowH = 128;
+    const [canvas, ctx] = createCanvas(rowW, rowH * specs.length);
 
-    // Retro horizon / starfield
-    ctx.strokeStyle = accentCss;
-    ctx.lineWidth = 2;
-    for (let y = 110; y <= 192; y += 14) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(256, y);
-      ctx.stroke();
+    for (let i = 0; i < specs.length; i++) {
+      const s = specs[i];
+      const y0 = i * rowH;
+
+      ctx.fillStyle = '#0e0820';
+      ctx.fillRect(0, y0, rowW, rowH);
+
+      ctx.strokeStyle = s.accentCss;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, y0 + 8, rowW - 16, rowH - 16);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = s.accentCss;
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 38px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(s.title, rowW * 0.5, y0 + 54);
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = s.accentCss;
+      ctx.font = '700 18px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('INSERT COIN · $5', rowW * 0.5, y0 + 96);
     }
-    for (let x = -40; x <= 296; x += 36) {
+
+    return makeCanvasTexture(canvas);
+  });
+}
+
+/**
+ * Packed vertical texture atlas for all decorative background CRT attract screens
+ * (1 texture + 1 material + 1 batched draw call instead of 10 separate textures/meshes).
+ */
+export function getDecoScreenAtlasTexture(
+  specs: readonly DecoCabinetAtlasSpec[]
+): THREE.CanvasTexture {
+  return getCachedTexture(`arcade-deco-screen-atlas-${specs.length}`, () => {
+    const rowW = 256;
+    const rowH = 192;
+    const [canvas, ctx] = createCanvas(rowW, rowH * specs.length);
+
+    for (let i = 0; i < specs.length; i++) {
+      const s = specs[i];
+      const y0 = i * rowH;
+
+      ctx.save();
       ctx.beginPath();
-      ctx.moveTo(128, 110);
-      ctx.lineTo(x, 192);
-      ctx.stroke();
+      ctx.rect(0, y0, rowW, rowH);
+      ctx.clip();
+
+      ctx.fillStyle = '#070615';
+      ctx.fillRect(0, y0, rowW, rowH);
+
+      // Retro horizon / starfield
+      ctx.strokeStyle = s.accentCss;
+      ctx.lineWidth = 2;
+      for (let y = 110; y <= rowH; y += 14) {
+        ctx.beginPath();
+        ctx.moveTo(0, y0 + y);
+        ctx.lineTo(rowW, y0 + y);
+        ctx.stroke();
+      }
+      for (let x = -40; x <= 296; x += 36) {
+        ctx.beginPath();
+        ctx.moveTo(128, y0 + 110);
+        ctx.lineTo(x, y0 + rowH);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = s.accentCss;
+      ctx.beginPath();
+      ctx.arc(128, y0 + 84, 28, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 22px monospace';
+      ctx.fillText(s.title, 128, y0 + 40);
+
+      ctx.fillStyle = '#facc15';
+      ctx.font = '700 14px monospace';
+      ctx.fillText('DEMO MODE', 128, y0 + 166);
+
+      ctx.restore();
     }
-
-    ctx.fillStyle = accentCss;
-    ctx.beginPath();
-    ctx.arc(128, 84, 28, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 22px monospace';
-    ctx.fillText(title, 128, 40);
-
-    ctx.fillStyle = '#facc15';
-    ctx.font = '700 14px monospace';
-    ctx.fillText('DEMO MODE', 128, 166);
 
     return makeCanvasTexture(canvas);
   });
