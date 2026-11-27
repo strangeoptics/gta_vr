@@ -59,6 +59,7 @@ export class SpatialAudioRig {
   public readonly clubCrowdPanner: PannerNode;
   public readonly petShopPanner: PannerNode;
   public readonly enginePanner: PannerNode;
+  public readonly backroomsPanner: PannerNode;
 
   private readonly ctx: AudioContext;
 
@@ -72,6 +73,7 @@ export class SpatialAudioRig {
     this.clubCrowdPanner = this.createHrtfPanner(destination);
     this.petShopPanner = this.createHrtfPanner(destination);
     this.enginePanner = this.createHrtfPanner(destination);
+    this.backroomsPanner = this.createHrtfPanner(destination);
 
     // Initialize fixed world landmarks
     const now = ctx.currentTime;
@@ -180,6 +182,10 @@ export class SpatialAudioRig {
         this.setPannerPosition(this.clubMusicPanner, CLUB_DJ_X, CLUB_DJ_Y, CLUB_DJ_Z, now);
       }
     }
+  }
+
+  public setBackroomsCuePosition(x: number, y: number, z: number): void {
+    this.setPannerPosition(this.backroomsPanner, x, y, z, this.ctx.currentTime);
   }
 
   private updateListener(

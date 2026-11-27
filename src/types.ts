@@ -367,7 +367,7 @@ export interface World {
   isPlayerInZeroG?(playerPos: THREE.Vector3): boolean;
   setOceanVisible?(visible: boolean): void;
   setVrMode?(enabled: boolean, playerPos?: THREE.Vector3): void;
-  update(elapsed: number, dt: number, playerPos: THREE.Vector3): void;
+  update(elapsed: number, dt: number, playerPos: THREE.Vector3, viewForward?: THREE.Vector3): void;
 }
 
 export type CameraMode = 'first' | 'third';
@@ -406,6 +406,16 @@ export interface BlockConfig {
   reserved?: boolean;
 }
 
+export interface BackroomsHooks {
+  onAmbientSound(
+    kind: 'footsteps' | 'movement' | 'retreat',
+    x: number,
+    y: number,
+    z: number,
+    gainScale?: number
+  ): void;
+}
+
 export interface CityBuildConfig {
   blocks?: BlockConfig[];
   safeSpaceHooks?: SafeSpaceHooks;
@@ -413,6 +423,7 @@ export interface CityBuildConfig {
   policeStationHooks?: PoliceStationHooks;
   nightclubHooks?: NightclubHooks;
   spaceElevatorHooks?: SpaceElevatorHooks;
+  backroomsHooks?: BackroomsHooks;
 }
 
 export interface MinimapVehicleMarker {

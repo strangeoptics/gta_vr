@@ -13,6 +13,9 @@ import {
   getGeorgianLiminalCarpetTexture,
   getGeorgianLiminalWallpaperTexture,
 } from '../georgian/GeorgianTextures';
+import { createBackroomsEntity } from './BackroomsEntity';
+
+export type BackroomsAmbientSoundKind = 'footsteps' | 'movement' | 'retreat';
 
 export interface BackroomsWorldConfig {
   /** Exact world X of the Georgian 2nd-floor N-S corridor center (79.5) */
@@ -28,6 +31,14 @@ export interface BackroomsWorldConfig {
   lobbyReturnYaw: number;
   /** Callback when the player uses the materialized twin elevators to return to the Lobby */
   onReturnToLobby: () => void;
+  /** Optional 3D spatial ambient audio callback (distant footsteps, quiet movement, entity retreat) */
+  onAmbientSound?: (
+    kind: BackroomsAmbientSoundKind,
+    x: number,
+    y: number,
+    z: number,
+    gainScale?: number
+  ) => void;
 }
 
 export interface BackroomsWorldHandle {
@@ -42,7 +53,7 @@ export interface BackroomsWorldHandle {
   onEntered(): void;
   queryColliders(minX: number, maxX: number, minZ: number, maxZ: number, out?: AABB[]): readonly AABB[];
   queryCameraMeshes(p0: THREE.Vector3, p1: THREE.Vector3, out?: THREE.Object3D[]): readonly THREE.Object3D[];
-  update(elapsed: number, dt: number, playerPos: THREE.Vector3): void;
+  update(elapsed: number, dt: number, playerPos: THREE.Vector3, viewForward?: THREE.Vector3): void;
 }
 
 const ELEVATOR_APPEAR_DELAY_SEC = 60.0;
@@ -61,7 +72,16 @@ export function buildBackroomsWorld(
   scene: THREE.Scene,
   cfg: BackroomsWorldConfig
 ): BackroomsWorldHandle {
-  const { anchorX, anchorZ, floorY, ceilY, lobbyReturnPos, lobbyReturnYaw, onReturnToLobby } = cfg;
+  const {
+    anchorX,
+    anchorZ,
+    floorY,
+    ceilY,
+    lobbyReturnPos,
+    lobbyReturnYaw,
+    onReturnToLobby,
+    onAmbientSound,
+  } = cfg;
   const colliders: AABB[] = [];
   const solidVehicleColliders: AABB[] = [];
   const worldMeshes: THREE.Object3D[] = [];
@@ -515,8 +535,53 @@ export function buildBackroomsWorld(
     onInteract: onReturnToLobby,
   };
 
+  // 5b. Atmospheric corner-peeking Backrooms entity ("Bacteria" silhouette)
+  const entity = createBackroomsEntity({
+    anchorX,
+    anchorZ,
+    floorY,
+    cell,
+    halfGrid,
+    gridN,
+    isCarved,
+    onRetreatSound: (x, y, z) => {
+      onAmbientSound?.('retreat', x, y, z, 1.0);
+    },
+  });
+  root.add(entity.group);
+
   let timeInBackrooms = 0;
   let elevatorsSpawned = false;
+  let ambientCueCooldown = 5.5;
+  let ambientRngState = 1986117;
+
+  const nextAmbientRand = (): number => {
+    ambientRngState = (ambientRngState * 1664525 + 1013904223) >>> 0;
+    return ambientRngState / 0x100000000;
+  };
+
+  const triggerBackgroundCue = (playerPos: THREE.Vector3): void => {
+    if (!onAmbientSound || openCells.length === 0) return;
+
+    // Pick a random nearby open corridor cell 9..22m away for eerie directional footsteps or movement
+    const startIdx = Math.floor(nextAmbientRand() * openCells.length);
+    let chosenX = playerPos.x + (nextAmbientRand() > 0.5 ? 12 : -12);
+    let chosenZ = playerPos.z + (nextAmbientRand() > 0.5 ? 12 : -12);
+
+    for (let step = 0; step < Math.min(48, openCells.length); step++) {
+      const c = openCells[(startIdx + step * 7) % openCells.length];
+      const dist = Math.hypot(c.wx - playerPos.x, c.wz - playerPos.z);
+      if (dist >= 9.0 && dist <= 22.0) {
+        chosenX = c.wx;
+        chosenZ = c.wz;
+        break;
+      }
+    }
+
+    const kind: BackroomsAmbientSoundKind = nextAmbientRand() < 0.62 ? 'footsteps' : 'movement';
+    const gainScale = 0.72 + nextAmbientRand() * 0.35;
+    onAmbientSound(kind, chosenX, floorY + 0.55, chosenZ, gainScale);
+  };
 
   const spawnElevatorsNearPlayer = (playerPos: THREE.Vector3): void => {
     // Pick the nearest open cell ~7..14 meters away from the player so it feels eerie & easy to find
@@ -575,6 +640,8 @@ export function buildBackroomsWorld(
       elevatorsSpawned = false;
       elevGroup.visible = false;
       interactables.length = 0;
+      entity.reset();
+      ambientCueCooldown = 4.5 + nextAmbientRand() * 4.5;
     },
     queryColliders(minX, maxX, minZ, maxZ, out) {
       return colliderGrid.query(minX, maxX, minZ, maxZ, out);
@@ -582,13 +649,22 @@ export function buildBackroomsWorld(
     queryCameraMeshes(p0, p1, out) {
       return cameraMeshGrid.querySegment(p0, p1, 1.0, out);
     },
-    update(elapsed: number, dt: number, playerPos: THREE.Vector3): void {
+    update(elapsed: number, dt: number, playerPos: THREE.Vector3, viewForward?: THREE.Vector3): void {
       // Subtle erratic flicker on old fluorescent tubes (zero allocations)
       const pulse =
         Math.sin(elapsed * 29.0) * Math.sin(elapsed * 7.3) > 0.72
           ? 0.35
           : 1.42 + Math.sin(elapsed * 120.0) * 0.05;
       flickerFluorMat.emissiveIntensity = pulse;
+
+      // Update corner-peeking entity & periodic distant footsteps/movement cues
+      entity.update(elapsed, dt, playerPos, viewForward);
+
+      ambientCueCooldown -= dt;
+      if (ambientCueCooldown <= 0) {
+        triggerBackgroundCue(playerPos);
+        ambientCueCooldown = 6.5 + nextAmbientRand() * 9.0;
+      }
 
       if (!elevatorsSpawned) {
         timeInBackrooms += dt;

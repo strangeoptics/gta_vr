@@ -137,6 +137,11 @@ function bootstrap(): () => void {
       onAirlockHiss: () => audioRef?.playAirlockHiss(),
       onAirlockWarning: () => audioRef?.playAirlockWarning(),
     },
+    backroomsHooks: {
+      onAmbientSound: (kind, x, y, z, gainScale) => {
+        audioRef?.playBackroomsAmbientCue(kind, x, y, z, gainScale);
+      },
+    },
   });
 
   const defaultGroundY = world.getGroundHeight(DEFAULT_SPAWN.x, DEFAULT_SPAWN.z);
@@ -1251,7 +1256,8 @@ function bootstrap(): () => void {
           );
         }
         focusPos.copy(player.position);
-        world.update(elapsed, dt, focusPos);
+        camera.getWorldDirection(burpDirTmp);
+    world.update(elapsed, dt, focusPos, burpDirTmp);
       } else if (tentWake.isActive()) {
         tentWake.update(
           dt,
@@ -1485,7 +1491,8 @@ function bootstrap(): () => void {
       delorean?.x ?? 0,
       delorean?.z ?? 0
     );
-    world.update(elapsed, dt, focusPos);
+    camera.getWorldDirection(burpDirTmp);
+    world.update(elapsed, dt, focusPos, burpDirTmp);
     player.setDrunkness(world.nightclub?.getDrunkness() ?? 0);
     if (world.nightclub) {
       world.nightclub.setDanceSpaceInput(!paused && input.jump);

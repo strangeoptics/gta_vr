@@ -95,6 +95,8 @@ export class AudioEngine {
   // Backrooms Level 0 incessant 60Hz/120Hz fluorescent ballast hum bus
   private backroomsGain: GainNode | null = null;
   private wasInBackrooms = false;
+  private lastPlayerX = 0;
+  private lastPlayerZ = 0;
 
   // Club Eclipse zone-occluded 126 BPM electronic music + crowd ambience bus
   private clubMusicFilter: BiquadFilterNode | null = null;
@@ -182,6 +184,122 @@ export class AudioEngine {
     this.musicEnabled = !this.musicEnabled;
     this.syncMusicGainTarget();
     return this.musicEnabled;
+  }
+
+  /**
+   * Procedural 3D HRTF Backrooms Level 0 ambient cues:
+   * - 'footsteps': quiet muffled steps on damp commercial carpet in an adjacent hallway
+   * - 'movement': subtle distant wall-scrape / dry rustle / hollow shuffle
+   * - 'retreat': quick hushed 3-step skitter when the corner entity darts out of sight
+   */
+  public playBackroomsAmbientCue(
+    kind: 'footsteps' | 'movement' | 'retreat',
+    x: number,
+    y: number,
+    z: number,
+    gainScale = 1
+  ): void {
+    if (!this.ctx || !this.masterGain || !this.wasInBackrooms) return;
+    const now = this.ctx.currentTime;
+    this.spatialRig?.setBackroomsCuePosition(x, y, z);
+
+    const dist = Math.hypot(x - this.lastPlayerX, z - this.lastPlayerZ);
+    const distAtten = Math.max(0.24, Math.min(1.0, 1.0 - (dist - 7.0) / 24.0));
+    const amp = distAtten * Math.max(0.2, Math.min(1.3, gainScale));
+    const dest = this.spatialRig?.backroomsPanner ?? this.masterGain;
+
+    if (kind === 'footsteps') {
+      const steps = 3 + Math.floor(Math.random() * 3); // 3..5 muffled steps
+      let t = now + 0.02;
+      for (let i = 0; i < steps; i++) {
+        // Gentle rise-and-fall arc so steps feel like something passing an adjacent corridor
+        const arc = Math.sin(((i + 0.5) / steps) * Math.PI);
+        const stepAmp = amp * (0.6 + arc * 0.55);
+        const pitch = 92 + Math.random() * 30;
+        this.playTone({
+          type: 'sine',
+          freq: pitch,
+          endFreq: pitch * 0.52,
+          startTime: t,
+          attack: 0.012,
+          peakGain: 0.11 * stepAmp,
+          duration: 0.11,
+          dest,
+          filter: { type: 'lowpass', freq: 240 },
+        });
+        this.playNoiseBurst({
+          startTime: t + 0.008,
+          duration: 0.095,
+          attack: 0.014,
+          peakGain: 0.052 * stepAmp,
+          randomOffset: true,
+          dest,
+          filter: { type: 'bandpass', freq: 420 + Math.random() * 190, q: 1.7 },
+        });
+        t += 0.4 + Math.random() * 0.17;
+      }
+      return;
+    }
+
+    if (kind === 'retreat') {
+      // Quick, hushed, receding 3-step skitter behind the wall corner
+      const offsets = [0.01, 0.13, 0.25];
+      const decay = [1.0, 0.68, 0.4];
+      for (let i = 0; i < offsets.length; i++) {
+        const t = now + offsets[i];
+        const stepAmp = amp * decay[i];
+        this.playTone({
+          type: 'sine',
+          freq: 118 + Math.random() * 24,
+          endFreq: 58,
+          startTime: t,
+          attack: 0.008,
+          peakGain: 0.115 * stepAmp,
+          duration: 0.085,
+          dest,
+          filter: { type: 'lowpass', freq: 280 },
+        });
+        this.playNoiseBurst({
+          startTime: t,
+          duration: 0.08,
+          attack: 0.008,
+          peakGain: 0.068 * stepAmp,
+          randomOffset: true,
+          dest,
+          filter: { type: 'bandpass', freq: 560 + Math.random() * 220, endFreq: 340, q: 1.5 },
+        });
+      }
+      return;
+    }
+
+    // 'movement': subtle dry rustle / wall-scrape / faint distant hollow shift
+    this.playNoiseBurst({
+      startTime: now + 0.02,
+      duration: 0.52 + Math.random() * 0.28,
+      attack: 0.12,
+      peakGain: 0.048 * amp,
+      randomOffset: true,
+      dest,
+      filter: {
+        type: 'bandpass',
+        freq: 640 + Math.random() * 260,
+        endFreq: 360 + Math.random() * 120,
+        q: 2.1,
+      },
+    });
+    if (Math.random() < 0.55) {
+      this.playTone({
+        type: 'triangle',
+        freq: 138 + Math.random() * 34,
+        endFreq: 98 + Math.random() * 22,
+        startTime: now + 0.08,
+        attack: 0.09,
+        peakGain: 0.032 * amp,
+        duration: 0.42,
+        dest,
+        filter: { type: 'lowpass', freq: 300 },
+      });
+    }
   }
 
   /**
@@ -1572,6 +1690,8 @@ export class AudioEngine {
   ): void {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
+    this.lastPlayerX = playerX;
+    if (playerZ !== undefined) this.lastPlayerZ = playerZ;
 
     this.masterGain.gain.setTargetAtTime(paused ? 0.0 : 0.65, now, 0.1);
     if (paused) return;

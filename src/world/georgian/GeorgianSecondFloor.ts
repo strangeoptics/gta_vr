@@ -270,36 +270,57 @@ export function buildGeorgianSecondFloor(
     roughness: 0.7,
     metalness: 0.03,
   });
-  const innerWallpaperMat = createWallMaterial({
-    map: getGeorgianLiminalWallpaperTexture(4, 1),
-    emissive: 0x5c501a,
-    emissiveIntensity: 0.24,
-    roughness: 0.84,
-  });
+  const wallT = 0.6;
+  const shellH = shellMaxY - shellMinY;
+  const clearH = ceilY - floorY;
+  const frontX = cx + depthX * 0.5;
+  const backX = cx - depthX * 0.5;
+  const minZ = cz - widthZ * 0.5;
+  const maxZ = cz + widthZ * 0.5;
+  const slabW = depthX - wallT * 2 - 0.08;
+  const slabD = widthZ - wallT * 2 - 0.08;
+
+  // Match Backrooms Level 0 wallpaper/carpet/ceiling materials & texel density 1:1
+  // (4 wallpaper repeats per 5.0m cell = 0.8 repeats/m; 1 carpet/ceiling repeat per 5.0m)
+  const wallpaperMatCache = new Map<number, THREE.Material>();
+  const getWallpaperMat = (spanMeters: number): THREE.Material => {
+    const repeatX = Math.max(1, Math.round(spanMeters * 0.8));
+    let mat = wallpaperMatCache.get(repeatX);
+    if (!mat) {
+      mat = createWallMaterial({
+        map: getGeorgianLiminalWallpaperTexture(repeatX, 1),
+        emissive: 0x463d14,
+        emissiveIntensity: 0.16,
+        roughness: 0.86,
+      });
+      wallpaperMatCache.set(repeatX, mat);
+    }
+    return mat;
+  };
   const innerCreamMat = createWallMaterial({
-    color: 0xe2d478,
-    emissive: 0x6e6020,
-    emissiveIntensity: 0.3,
-    roughness: 0.78,
+    color: 0xdcc968,
+    emissive: 0x423914,
+    emissiveIntensity: 0.15,
+    roughness: 0.86,
   });
   const baseboardMat = createWallMaterial({
-    color: 0xbaa858,
-    emissive: 0x4a4018,
-    emissiveIntensity: 0.24,
-    roughness: 0.75,
+    color: 0xe2dec2,
+    emissive: 0x3a3624,
+    emissiveIntensity: 0.14,
+    roughness: 0.72,
   });
-  const outletMat = getSolidMaterial(0xd2c474, 0.65, 0.04);
+  const outletMat = getSolidMaterial(0xdad6bc, 0.65, 0.04);
   const innerCeilMat = createWallMaterial({
-    map: getGeorgianDropCeilingTexture(7, 6),
-    emissive: 0x6e6224,
-    emissiveIntensity: 0.32,
+    map: getGeorgianDropCeilingTexture(slabW / 5.0, slabD / 5.0),
+    emissive: 0x3b3414,
+    emissiveIntensity: 0.18,
     roughness: 0.88,
   });
   const floorMat = createWallMaterial({
-    map: getGeorgianLiminalCarpetTexture(7, 6),
-    emissive: 0x3a321a,
-    emissiveIntensity: 0.25,
-    roughness: 0.96,
+    map: getGeorgianLiminalCarpetTexture(slabW / 5.0, slabD / 5.0),
+    emissive: 0x3e361a,
+    emissiveIntensity: 0.2,
+    roughness: 0.94,
     metalness: 0.0,
   });
   const suiteRugMat = createWallMaterial({
@@ -320,7 +341,7 @@ export function buildGeorgianSecondFloor(
   const velvetGoldMat = createWallMaterial({ color: 0xcf9b36, emissive: 0x3d2c0e, emissiveIntensity: 0.22, roughness: 0.84 });
   const velvetPlumMat = createWallMaterial({ color: 0x6f4b78, emissive: 0x221526, emissiveIntensity: 0.22, roughness: 0.84 });
   const warmBulbMat = createNeonMaterial(0xffd482, 1.5);
-  const fluorPanelMat = createNeonMaterial(0xf5f8dc, 1.48);
+  const fluorPanelMat = createNeonMaterial(0xf7fae6, 1.6);
   const muralMat0 = createWallMaterial({
     map: getGeorgianMuralTexture(0),
     emissive: 0xffffff,
@@ -336,19 +357,11 @@ export function buildGeorgianSecondFloor(
     roughness: 0.45,
   });
 
-  const wallT = 0.6;
-  const shellH = shellMaxY - shellMinY;
-  const clearH = ceilY - floorY;
-  const frontX = cx + depthX * 0.5;
-  const backX = cx - depthX * 0.5;
-  const minZ = cz - widthZ * 0.5;
-  const maxZ = cz + widthZ * 0.5;
-
   // 1. Walkable Floor Slab & Ceiling Slab (strictly inset inside exterior walls -> ZERO Z-fighting!)
   kit.addInteriorSlab(
-    depthX - wallT * 2 - 0.08,
+    slabW,
     0.16,
-    widthZ - wallT * 2 - 0.08,
+    slabD,
     cx,
     floorY - 0.16,
     cz,
@@ -357,9 +370,9 @@ export function buildGeorgianSecondFloor(
     'georgian-f2-floor'
   );
   kit.addInteriorSlab(
-    depthX - wallT * 2 - 0.08,
+    slabW,
     0.16,
-    widthZ - wallT * 2 - 0.08,
+    slabD,
     cx,
     ceilY - 0.16,
     cz,
@@ -369,9 +382,10 @@ export function buildGeorgianSecondFloor(
   );
 
   // 2. Hollow Exterior Shell Walls (West, North, South solid; East +X with real clear-glass ocean-view windows!)
-  // West exterior wall (-X)
+  // West exterior wall (-X): interior face uses Backrooms-matched wallpaper for seamless L-corner transition
+  const westWallPaperMat = getWallpaperMat(widthZ);
   kit.placeBoxOn(wallT, shellH, widthZ, backX + wallT * 0.5, shellMinY, cz, [
-    innerCreamMat,
+    westWallPaperMat,
     extTurquoiseMat,
     extTurquoiseMat,
     extTurquoiseMat,
@@ -381,6 +395,7 @@ export function buildGeorgianSecondFloor(
 
   // North & South exterior walls (trimmed strictly between West and East walls -> zero corner overlap)
   const sideLenX = depthX - wallT * 2 - 0.04;
+  const sideWallPaperMat = getWallpaperMat(sideLenX);
   for (const side of [-1, 1]) {
     kit.placeBoxOn(
       sideLenX,
@@ -390,8 +405,8 @@ export function buildGeorgianSecondFloor(
       shellMinY,
       cz + side * (widthZ * 0.5 - wallT * 0.5),
       side > 0
-        ? [extTurquoiseMat, extTurquoiseMat, extTurquoiseMat, extTurquoiseMat, extTurquoiseMat, innerWallpaperMat]
-        : [extTurquoiseMat, extTurquoiseMat, extTurquoiseMat, extTurquoiseMat, innerWallpaperMat, extTurquoiseMat],
+        ? [extTurquoiseMat, extTurquoiseMat, extTurquoiseMat, extTurquoiseMat, extTurquoiseMat, sideWallPaperMat]
+        : [extTurquoiseMat, extTurquoiseMat, extTurquoiseMat, extTurquoiseMat, sideWallPaperMat, extTurquoiseMat],
       { collidePlayer: true, cameraBlock: true, tag: 'georgian-f2-side-wall' }
     );
   }
@@ -501,14 +516,17 @@ export function buildGeorgianSecondFloor(
       const len = z1 - z0;
       if (len <= 0.1) continue;
       const segZ = (z0 + z1) * 0.5;
-      kit.placeBoxOn(partT, clearH - 0.18, len, wallX, floorY, segZ, innerWallpaperMat, {
+      kit.placeBoxOn(partT, clearH - 0.18, len, wallX, floorY, segZ, getWallpaperMat(len), {
         collidePlayer: true,
         cameraBlock: true,
+        castShadow: false,
+        receiveShadow: false,
         tag: 'georgian-f2-corr-wall',
       });
-      // Classic low beige/ochre baseboard trim along the floor
+      // Classic low cream baseboard trim along the floor (matches Backrooms Level 0)
       kit.placeBoxOn(0.05, 0.16, len - 0.04, wallX + corrDir * (partT * 0.5 + 0.025), floorY, segZ, baseboardMat, {
         castShadow: false,
+        receiveShadow: false,
         tag: 'georgian-f2-baseboard',
       });
       // Subtle vintage electrical outlet near the floor
@@ -528,8 +546,10 @@ export function buildGeorgianSecondFloor(
         // Instead, doorCentersZ[1] = cz + 6.5 ends at cz + 7.45, while maxZ - 5.0 = cz + 10.0 -> 2.55m clearance!
         void doorZ;
       }
-      kit.placeBoxOn(partT, clearH - 0.18 - doorH, doorHalfW * 2, wallX, floorY + doorH, dz, innerWallpaperMat, {
+      kit.placeBoxOn(partT, clearH - 0.18 - doorH, doorHalfW * 2, wallX, floorY + doorH, dz, getWallpaperMat(doorHalfW * 2), {
         cameraBlock: true,
+        castShadow: false,
+        receiveShadow: false,
         tag: 'georgian-f2-door-header',
       });
       // Door frame trim
@@ -584,13 +604,16 @@ export function buildGeorgianSecondFloor(
   const cornerNorthWallZ = maxZ - 5.0;
   const cornerSpanX = corrMinX - partT - (backX + wallT) - 0.04;
   const cornerCenterX = backX + wallT + 0.02 + cornerSpanX * 0.5;
-  kit.placeBoxOn(cornerSpanX, clearH - 0.18, partT, cornerCenterX, floorY, cornerNorthWallZ, innerWallpaperMat, {
+  kit.placeBoxOn(cornerSpanX, clearH - 0.18, partT, cornerCenterX, floorY, cornerNorthWallZ, getWallpaperMat(cornerSpanX), {
     collidePlayer: true,
     cameraBlock: true,
+    castShadow: false,
+    receiveShadow: false,
     tag: 'georgian-f2-corner-north-wall',
   });
   kit.placeBoxOn(cornerSpanX - 0.04, 0.16, 0.05, cornerCenterX, floorY, cornerNorthWallZ + partT * 0.5 + 0.025, baseboardMat, {
     castShadow: false,
+    receiveShadow: false,
     tag: 'georgian-f2-corner-baseboard',
   });
   // Square fluorescent ceiling panels continuing smoothly around the corner to the West!

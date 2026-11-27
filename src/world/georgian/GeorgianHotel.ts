@@ -459,18 +459,38 @@ export function buildGeorgianHotel(
   });
 
   // 3. Gold Belt Cornice & Iconic `"the GEORGIAN"` Sign above Floor 2
-  // Continuous golden-yellow cornice belt wrapping main body (extends to frontX + 0.25)
+  // Hollow 4-sided golden-yellow cornice belt wrapping main body exterior (keeps walkable 2. Stock interior clear!)
   const beltOverhang = 0.25;
-  kit.placeBoxOn(depthX + beltOverhang * 2, 0.58, widthZ + beltOverhang * 2, cx, floor2TopY - 0.14, cz, goldStuccoMat, {
+  const beltH = 0.58;
+  const beltY = floor2TopY - 0.14;
+  // East (+X) & West (-X) perimeter strips (full widthZ + corners)
+  kit.placeBoxOn(beltOverhang, beltH, widthZ + beltOverhang * 2, frontX + beltOverhang * 0.5, beltY, cz, goldStuccoMat, {
     tag: 'georgian-gold-belt',
   });
+  kit.placeBoxOn(beltOverhang, beltH, widthZ + beltOverhang * 2, backX - beltOverhang * 0.5, beltY, cz, goldStuccoMat, {
+    tier: 'detail',
+    tag: 'georgian-gold-belt',
+  });
+  // North (-Z) & South (+Z) perimeter strips (trimmed between backX and frontX -> zero corner overlap)
+  for (const side of [-1, 1]) {
+    kit.placeBoxOn(
+      depthX,
+      beltH,
+      beltOverhang,
+      cx,
+      beltY,
+      cz + side * (widthZ * 0.5 + beltOverhang * 0.5),
+      goldStuccoMat,
+      { tier: 'detail', tag: 'georgian-gold-belt' }
+    );
+  }
   // Risalit belt starts strictly outside main belt (frontX + 0.25 -> ZERO coplanar Z-fighting!)
   kit.placeBoxOn(
     risalitDepth,
-    0.58,
+    beltH,
     risalitW + beltOverhang * 2,
     frontX + beltOverhang + risalitDepth * 0.5,
-    floor2TopY - 0.14,
+    beltY,
     cz,
     goldStuccoMat,
     { tag: 'georgian-gold-belt-risalit' }

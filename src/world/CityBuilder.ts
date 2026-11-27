@@ -1927,12 +1927,14 @@ export function buildWorld(
   const georgianF2FloorY = SIDEWALK_HEIGHT + 5.5 + 0.14 + 3.55 + 0.16; // 9.53
   const georgianF2CeilY = georgianF2FloorY + 3.92;                    // 13.45
   let currentEra: TimeEra = '1986';
+  let georgianF2LightingActive = false;
 
   const applyEraAtmosphere = (era: TimeEra): void => {
     const is1986 = era === '1986';
     const isCretaceous = era === 'cretaceous';
     const isBackrooms = era === 'backrooms';
     const isOrbit = era === 'orbit';
+    georgianF2LightingActive = false;
 
     cityEraRoot.visible = is1986;
     prehistoricWorld.root.visible = isCretaceous;
@@ -1980,6 +1982,9 @@ export function buildWorld(
     onReturnToLobby: () => {
       currentEra = '1986';
       applyEraAtmosphere('1986');
+    },
+    onAmbientSound: (kind, x, y, z, gainScale) => {
+      config.backroomsHooks?.onAmbientSound(kind, x, y, z, gainScale);
     },
   });
 
@@ -2251,7 +2256,7 @@ export function buildWorld(
       vrModeEnabled = enabled;
       sunShadow.setVrMode(enabled, playerPos);
     },
-    update(elapsed: number, dt: number, playerPos: THREE.Vector3): void {
+    update(elapsed: number, dt: number, playerPos: THREE.Vector3, viewForward?: THREE.Vector3): void {
       if (currentEra === 'orbit') {
         setShadowPassPaused(true);
         spaceStationWorld.update(elapsed, dt, playerPos);
@@ -2260,7 +2265,7 @@ export function buildWorld(
       if (currentEra === 'backrooms') {
         setShadowPassPaused(false);
         sunShadow.updateBackroomsLights(playerPos, georgianF2CeilY);
-        backroomsWorld.update(elapsed, dt, playerPos);
+        backroomsWorld.update(elapsed, dt, playerPos, viewForward);
         return;
       }
       if (currentEra === 'cretaceous') {
@@ -2285,6 +2290,28 @@ export function buildWorld(
         return;
       }
 
+      // Match Backrooms fluorescent lighting & fog inside the enclosed Georgian 2. Stock corridor
+      // so the L-corner transition into Backrooms Level 0 has zero lighting or color pop!
+      const inGeorgianF2 =
+        playerPos.y >= georgianF2FloorY - 0.6 &&
+        playerPos.y <= georgianF2CeilY + 0.5 &&
+        playerPos.x >= 62.5 &&
+        playerPos.x <= 96.5 &&
+        playerPos.z >= -91.5 &&
+        playerPos.z <= -61.5;
+      if (inGeorgianF2 !== georgianF2LightingActive) {
+        georgianF2LightingActive = inGeorgianF2;
+        if (inGeorgianF2) {
+          sunShadow.setEra('backrooms');
+          fog.color.setHex(0x231e0d);
+          fog.density = 0.019;
+        } else {
+          sunShadow.setEra('1986');
+          fog.color.setHex(0x3a2042);
+          fog.density = 0.0017;
+        }
+      }
+
       // Evaluate interior & reverse-club portal culling + 2-tier District Detail-LOD + 3-tier NPC LOD
       const clubOccludesExterior = nightclub.occludesCityExterior(playerPos);
       portalCuller.update(playerPos, clubOccludesExterior);
@@ -2294,7 +2321,11 @@ export function buildWorld(
       skyMesh.visible = !exteriorHidden;
       setShadowPassPaused(exteriorHidden);
 
-      sunShadow.updateClubLights(nightclub.getDynamicLightHint(elapsed, playerPos));
+      if (georgianF2LightingActive) {
+        sunShadow.updateBackroomsLights(playerPos, georgianF2CeilY);
+      } else {
+        sunShadow.updateClubLights(nightclub.getDynamicLightHint(elapsed, playerPos));
+      }
       if (exteriorHidden) {
         // Inside windowless Club Eclipse: skip ocean shader, sun shadow tracking & outdoor districts!
         nightclub.update(elapsed, dt, playerPos);
