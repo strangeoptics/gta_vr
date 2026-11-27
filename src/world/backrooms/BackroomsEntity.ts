@@ -22,14 +22,15 @@ interface PeekSpot {
   readonly hiddenZ: number;
   readonly peekX: number;
   readonly peekZ: number;
-  /** Unit vector pointing from behind the wall out around the corner */
+  /** Unit vector pointing from behind the wall out past the corner edge */
   readonly peekDirX: number;
   readonly peekDirZ: number;
-  /** World corner position (used to verify player is on the viewing side of the wall) */
+  /** Unit vector pointing outward perpendicular to the hiding wall face */
+  readonly wallOutX: number;
+  readonly wallOutZ: number;
+  /** World corner position (used for exact wall-occlusion checks) */
   readonly cornerX: number;
   readonly cornerZ: number;
-  /** +1 or -1 lean side in local space */
-  readonly leanSign: number;
 }
 
 type EntityState = 'idle' | 'peeking_in' | 'watching' | 'retreating';
@@ -206,30 +207,32 @@ function collectPeekSpots(cfg: BackroomsEntityConfig): PeekSpot[] {
           const cornerX = wx + sx * halfCell;
           const cornerZ = wz + sz * halfCell;
 
-          // Orientation A: Hide behind the X-face, peek out along Z (toward sz)
+          // Orientation A: Hide deeply behind the X-face, peek out along Z (toward sz)
           spots.push({
-            hiddenX: cornerX + sx * 0.42,
-            hiddenZ: cornerZ - sz * 1.18,
-            peekX: cornerX + sx * 0.42,
-            peekZ: cornerZ - sz * 0.14,
+            hiddenX: cornerX + sx * 0.46,
+            hiddenZ: cornerZ - sz * 2.25,
+            peekX: cornerX + sx * 0.46,
+            peekZ: cornerZ + sz * 0.06,
             peekDirX: 0,
             peekDirZ: sz,
+            wallOutX: sx,
+            wallOutZ: 0,
             cornerX,
             cornerZ,
-            leanSign: sx * sz > 0 ? 1 : -1,
           });
 
-          // Orientation B: Hide behind the Z-face, peek out along X (toward sx)
+          // Orientation B: Hide deeply behind the Z-face, peek out along X (toward sx)
           spots.push({
-            hiddenX: cornerX - sx * 1.18,
-            hiddenZ: cornerZ + sz * 0.42,
-            peekX: cornerX - sx * 0.14,
-            peekZ: cornerZ + sz * 0.42,
+            hiddenX: cornerX - sx * 2.25,
+            hiddenZ: cornerZ + sz * 0.46,
+            peekX: cornerX + sx * 0.06,
+            peekZ: cornerZ + sz * 0.46,
             peekDirX: sx,
             peekDirZ: 0,
+            wallOutX: 0,
+            wallOutZ: sz,
             cornerX,
             cornerZ,
-            leanSign: sx * sz > 0 ? -1 : 1,
           });
         }
       }
@@ -253,6 +256,11 @@ export function createBackroomsEntity(cfg: BackroomsEntityConfig): BackroomsEnti
   let lastSpotIndex = -1;
   let lookedAtTime = 0;
   let peekProgress = 0;
+  /** Per-sighting random exposure: -0.48m (just head/shoulder/arm) up to +0.12m (half body) */
+  let activePeekOffset = 0.06;
+  let activeLeanScale = 1.0;
+  let activeLookRetreatDelay = 1.65;
+  let activeMaxWatchTime = 6.2;
   let rngState = 1986091;
 
   const nextRand = (): number => {
@@ -274,6 +282,32 @@ export function createBackroomsEntity(cfg: BackroomsEntityConfig): BackroomsEnti
       if (!cfg.isCarved(ix, iz)) return false;
     }
     return true;
+  };
+
+  /**
+   * Returns true iff the entire hidden creature pose (including its outward shoulder/arm margin)
+   * is strictly occluded behind the corner's solid 5m wall block from the player's position.
+   */
+  const isHiddenPoseOccluded = (px: number, pz: number, s: PeekSpot): boolean => {
+    // Player must be on the open viewing side along peekDir AND on the wall side along wallOut
+    const alongPeek = (px - s.cornerX) * s.peekDirX + (pz - s.cornerZ) * s.peekDirZ;
+    const alongWallOut = (px - s.cornerX) * s.wallOutX + (pz - s.cornerZ) * s.wallOutZ;
+    if (alongPeek < 2.5 || alongWallOut > -0.8) return false;
+
+    // Check the outermost exposed shoulder/arm edge of the hidden creature pose
+    const edgeX = s.hiddenX + s.wallOutX * 0.56 + s.peekDirX * 0.52;
+    const edgeZ = s.hiddenZ + s.wallOutZ * 0.56 + s.peekDirZ * 0.52;
+    const edgeAlongPeek = (edgeX - s.cornerX) * s.peekDirX + (edgeZ - s.cornerZ) * s.peekDirZ;
+    const edgeAlongWallOut = (edgeX - s.cornerX) * s.wallOutX + (edgeZ - s.cornerZ) * s.wallOutZ;
+
+    // Ray parameter where ray (player -> outer hidden edge) crosses the corner's peek-plane (alongPeek = 0)
+    const denom = alongPeek - edgeAlongPeek;
+    if (denom <= 0.1) return false;
+    const t = alongPeek / denom;
+    const crossWallOut = alongWallOut + (edgeAlongWallOut - alongWallOut) * t;
+
+    // Strictly behind the 5m wall block with >= 0.20m occlusion margin
+    return crossWallOut < -0.2 && crossWallOut > -(cfg.cell - 0.1);
   };
 
   const pickPeekSpot = (playerPos: THREE.Vector3, viewForward?: THREE.Vector3): PeekSpot | null => {
@@ -302,9 +336,8 @@ export function createBackroomsEntity(cfg: BackroomsEntityConfig): BackroomsEnti
       const dist = Math.hypot(dx, dz);
       if (dist < 11.5 || dist > 30.0) continue;
 
-      // Player must be on the open side of the corner so the wall hides half the creature!
-      const sideDot = (playerPos.x - s.cornerX) * s.peekDirX + (playerPos.z - s.cornerZ) * s.peekDirZ;
-      if (sideDot < 2.2) continue;
+      // Guarantee the creature spawns & disappears 100% occluded behind the wall corner!
+      if (!isHiddenPoseOccluded(playerPos.x, playerPos.z, s)) continue;
 
       const invDist = 1 / dist;
       const dirX = dx * invDist;
@@ -334,30 +367,50 @@ export function createBackroomsEntity(cfg: BackroomsEntityConfig): BackroomsEnti
   };
 
   const applyPose = (spot: PeekSpot, p: number, elapsed: number, playerPos: THREE.Vector3): void => {
-    // Smooth ease for slide position between hidden behind wall and half-exposed at corner
-    const eased = p * p * (3 - 2 * p);
-    const wx = spot.hiddenX + (spot.peekX - spot.hiddenX) * eased;
-    const wz = spot.hiddenZ + (spot.peekZ - spot.hiddenZ) * eased;
-    rig.root.position.set(wx, cfg.floorY, wz);
+    // Heavy, lumbering cubic ease-in-out for deliberate weight transfer around the corner
+    const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    const movingWeight = Math.sin(p * Math.PI); // 0 at rest, 1 mid-stride
+
+    const targetX = spot.cornerX + spot.wallOutX * 0.46 + spot.peekDirX * activePeekOffset;
+    const targetZ = spot.cornerZ + spot.wallOutZ * 0.46 + spot.peekDirZ * activePeekOffset;
+    const wx = spot.hiddenX + (targetX - spot.hiddenX) * eased;
+    const wz = spot.hiddenZ + (targetZ - spot.hiddenZ) * eased;
+
+    // Slow, heavy vertical weight-drop during stride + subtle breathing slump
+    const stepBob = -Math.abs(Math.sin(p * Math.PI * 2.0)) * 0.11 * movingWeight;
+    const idleSlump = Math.sin(elapsed * 1.45) * 0.025;
+    rig.root.position.set(wx, cfg.floorY + stepBob + idleSlump, wz);
 
     // Face roughly toward the player
     const yawToPlayer = Math.atan2(playerPos.x - wx, playerPos.z - wz);
     rig.root.rotation.y = yawToPlayer;
 
-    // Lean torso sideways around the corner edge + subtle uncanny tremor while watching
-    const jitter = state === 'watching' ? Math.sin(elapsed * 23.0) * 0.022 + Math.sin(elapsed * 37.0) * 0.014 : 0;
-    rig.torsoPivot.rotation.z = spot.leanSign * eased * 0.24 + jitter;
-    rig.torsoPivot.rotation.x = eased * 0.08;
+    // Always lean outward away from the wall face (never into the solid wall!)
+    const localRightDotOut = Math.cos(yawToPlayer) * spot.wallOutX - Math.sin(yawToPlayer) * spot.wallOutZ;
+    const leanSign = localRightDotOut >= 0 ? -1 : 1;
 
-    // Slight eerie head tilt & twitch
-    rig.headPivot.rotation.z = spot.leanSign * eased * 0.22 + Math.sin(elapsed * 19.0) * 0.045 * eased;
-    rig.headPivot.rotation.y = Math.sin(elapsed * 5.7) * 0.08 * eased;
+    // Heavy body roll as it shifts its weight step by step
+    rig.bodyPivot.rotation.z = Math.sin(p * Math.PI * 2.0) * 0.075 * movingWeight;
 
-    // One long arm subtly braces toward the corner edge while the other hangs crooked
-    rig.armLPivot.rotation.z = 0.08 + eased * 0.14;
-    rig.armLPivot.rotation.x = -0.06 - eased * 0.18;
-    rig.armRPivot.rotation.z = -0.08 - eased * 0.14;
-    rig.armRPivot.rotation.x = -0.04 - eased * 0.12;
+    // Slow, lumbering torso lean + sluggish low-frequency sway (no fast twitching)
+    const slowSway = Math.sin(elapsed * 1.65) * 0.032 + Math.sin(elapsed * 0.85) * 0.018;
+    const torsoProgress = Math.max(0, Math.min(1, eased * 1.08 - 0.08));
+    rig.torsoPivot.rotation.z = leanSign * torsoProgress * 0.27 * activeLeanScale + slowSway;
+    rig.torsoPivot.rotation.x = 0.06 + torsoProgress * 0.11 * activeLeanScale + movingWeight * 0.05;
+
+    // Delayed, heavy head tilt that settles slowly after the torso moves
+    const headProgress = Math.max(0, Math.min(1, eased * 1.18 - 0.18));
+    rig.headPivot.rotation.z = leanSign * headProgress * 0.25 * activeLeanScale + Math.sin(elapsed * 1.2) * 0.055 * eased;
+    rig.headPivot.rotation.y = Math.sin(elapsed * 0.95) * 0.09 * eased;
+    rig.headPivot.rotation.x = 0.05 + Math.sin(elapsed * 1.45) * 0.04;
+
+    // Heavy pendulum drag on the overlong arms during movement
+    const armDrag = (state === 'retreating' ? 1 : -1) * movingWeight * 0.18;
+    const armSwing = Math.sin(elapsed * 1.35) * 0.04;
+    rig.armLPivot.rotation.z = 0.08 + eased * 0.14 + armDrag * 0.45;
+    rig.armLPivot.rotation.x = -0.04 - eased * 0.16 + armDrag + armSwing;
+    rig.armRPivot.rotation.z = -0.08 - eased * 0.14 + armDrag * 0.45;
+    rig.armRPivot.rotation.x = -0.02 - eased * 0.12 - armDrag * 0.7 - armSwing;
   };
 
   return {
@@ -384,6 +437,12 @@ export function createBackroomsEntity(cfg: BackroomsEntityConfig): BackroomsEnti
           return;
         }
         activeSpot = spot;
+        // Randomize how much of the creature peeks out: subtle head/shoulder (-0.48m) up to half-body (+0.12m)
+        const exposureRoll = nextRand();
+        activePeekOffset = -0.48 + exposureRoll * 0.6;
+        activeLeanScale = 0.78 + exposureRoll * 0.34;
+        activeLookRetreatDelay = 1.35 + nextRand() * 0.85; // 1.35..2.20s stare before darting back
+        activeMaxWatchTime = 5.5 + nextRand() * 2.5;       // 5.5..8.0s max watch time
         state = 'peeking_in';
         stateTimer = 0;
         lookedAtTime = 0;
@@ -402,7 +461,7 @@ export function createBackroomsEntity(cfg: BackroomsEntityConfig): BackroomsEnti
       stateTimer += dt;
 
       if (state === 'peeking_in') {
-        peekProgress = Math.min(1, stateTimer / 0.38);
+        peekProgress = Math.min(1, stateTimer / 1.25);
         applyPose(activeSpot, peekProgress, elapsed, playerPos);
         if (peekProgress >= 1) {
           state = 'watching';
@@ -428,8 +487,13 @@ export function createBackroomsEntity(cfg: BackroomsEntityConfig): BackroomsEnti
           }
         }
 
-        // Retreat quickly once the player catches a clear glimpse, approaches, or after timeout
-        if (lookedAtTime >= 0.55 || dist < 10.5 || stateTimer >= 3.6) {
+        // Retreat once the player has stared long enough, approaches, walks around the corner, or after timeout
+        if (
+          lookedAtTime >= activeLookRetreatDelay ||
+          dist < 10.0 ||
+          !isHiddenPoseOccluded(playerPos.x, playerPos.z, activeSpot) ||
+          stateTimer >= activeMaxWatchTime
+        ) {
           state = 'retreating';
           stateTimer = 0;
           cfg.onRetreatSound?.(activeSpot.peekX, cfg.floorY + 1.2, activeSpot.peekZ);
@@ -437,8 +501,8 @@ export function createBackroomsEntity(cfg: BackroomsEntityConfig): BackroomsEnti
         return;
       }
 
-      // Fast retreat back behind the wall corner (~0.26s)
-      peekProgress = Math.max(0, 1 - stateTimer / 0.26);
+      // Heavy, deliberate retreat back behind the wall corner (~1.05s) before hiding
+      peekProgress = Math.max(0, 1 - stateTimer / 1.05);
       applyPose(activeSpot, peekProgress, elapsed, playerPos);
       if (peekProgress <= 0) {
         rig.root.visible = false;

@@ -551,6 +551,7 @@ export function buildBackroomsWorld(
   root.add(entity.group);
 
   let timeInBackrooms = 0;
+  let nextElevatorSpawnTime = ELEVATOR_APPEAR_DELAY_SEC;
   let elevatorsSpawned = false;
   let ambientCueCooldown = 5.5;
   let ambientRngState = 1986117;
@@ -637,6 +638,7 @@ export function buildBackroomsWorld(
     ceilY,
     onEntered(): void {
       timeInBackrooms = 0;
+      nextElevatorSpawnTime = ELEVATOR_APPEAR_DELAY_SEC;
       elevatorsSpawned = false;
       elevGroup.visible = false;
       interactables.length = 0;
@@ -666,10 +668,18 @@ export function buildBackroomsWorld(
         ambientCueCooldown = 6.5 + nextAmbientRand() * 9.0;
       }
 
-      if (!elevatorsSpawned) {
-        timeInBackrooms += dt;
-        if (timeInBackrooms >= ELEVATOR_APPEAR_DELAY_SEC) {
+      // Materialize (or re-materialize every 60s if missed/unused) the twin return elevator doors near the player
+      timeInBackrooms += dt;
+      if (timeInBackrooms >= nextElevatorSpawnTime) {
+        const distToExisting = elevatorsSpawned
+          ? Math.hypot(elevGroup.position.x - playerPos.x, elevGroup.position.z - playerPos.z)
+          : Infinity;
+        if (!elevatorsSpawned || distToExisting > 12.0) {
           spawnElevatorsNearPlayer(playerPos);
+          nextElevatorSpawnTime = timeInBackrooms + ELEVATOR_APPEAR_DELAY_SEC;
+        } else {
+          // Player is right next to the doors — check again shortly so they don't vanish in front of them
+          nextElevatorSpawnTime = timeInBackrooms + 6.0;
         }
       }
     },
