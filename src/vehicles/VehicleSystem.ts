@@ -15,6 +15,10 @@ import {
   VILLA_SAVE_PARKING_BOUNDS,
 } from '../world/cliffcoast/CliffCoastLayout';
 import { BOULEVARD_BIKE_STATIONS } from '../world/BoardwalkLife';
+import {
+  isInsideParkingGarageFootprint,
+  ROOFTOP_CAR_SPAWN,
+} from '../world/parking/ParkingLayout';
 import { CRETACEOUS_LANDING_SPAWN } from '../world/prehistoric/PrehistoricLayout';
 import {
   BICYCLE_WHEEL_RADIUS,
@@ -418,14 +422,28 @@ export class VehicleSystem {
     }
 
     // 6. Additional curb-parked 80s cars along sidewalks across all city blocks
-    for (const parked of getCurbParkedSpawns()) {
+    // (relocate the last curb car onto the Sunset Parkhaus '86 rooftop deck to stay within VR tri budget)
+    const curbSpawns = getCurbParkedSpawns();
+    for (let i = 0; i < curbSpawns.length; i++) {
+      const parked = curbSpawns[i];
+      const isRooftopSlot = i === curbSpawns.length - 1;
       this.registerVehicle({
-        id: parked.id,
-        name: parked.style.name,
-        car: buildRetroCar(parked.style),
-        x: parked.x,
-        z: parked.z,
-        yaw: parked.yaw,
+        id: isRooftopSlot ? 'car-parking-rooftop' : parked.id,
+        name: isRooftopSlot ? "Banshee '86" : parked.style.name,
+        car: buildRetroCar(
+          isRooftopSlot
+            ? {
+                name: "Banshee '86",
+                bodyColor: 0x0ea5e9,
+                accentColor: 0xf8fafc,
+                interiorColor: 0x1a1c28,
+              }
+            : parked.style
+        ),
+        x: isRooftopSlot ? ROOFTOP_CAR_SPAWN.x : parked.x,
+        y: isRooftopSlot ? ROOFTOP_CAR_SPAWN.y : undefined,
+        z: isRooftopSlot ? ROOFTOP_CAR_SPAWN.z : parked.z,
+        yaw: isRooftopSlot ? ROOFTOP_CAR_SPAWN.yaw : parked.yaw,
       });
     }
 
@@ -916,7 +934,7 @@ export class VehicleSystem {
     const exitDist = v.isBicycle ? 0.85 : 2.1;
     const exitX = THREE.MathUtils.clamp(v.x - leftX * exitDist, world.bounds.minX + 1, world.bounds.maxX - 1);
     const exitZ = THREE.MathUtils.clamp(v.z - leftZ * exitDist, world.bounds.minZ + 1, world.bounds.maxZ - 1);
-    const exitY = world.getGroundHeight(exitX, exitZ);
+    const exitY = world.getGroundHeight(exitX, exitZ, v.y);
 
     return {
       x: exitX,
@@ -1233,7 +1251,7 @@ export class VehicleSystem {
         this.updateMovementAndCollision(v, stepDt, world, callbacks?.onCrash);
       }
 
-      const groundY = world.getGroundHeight(v.x, v.z);
+      const groundY = world.getGroundHeight(v.x, v.z, v.y);
       // Hug smooth downhill road grades cleanly without micro-hopping
       if (!v.airborne && v.vy <= 0 && v.y > groundY && v.y - groundY <= 0.36) {
         v.y = groundY;
@@ -1283,12 +1301,12 @@ export class VehicleSystem {
       v.car.root.rotation.order = 'YXZ';
       v.car.root.rotation.y = v.yaw;
       let slopePitch = 0;
-      if (!v.airborne && v.z > 240.0) {
+      if (!v.airborne && (v.z > 240.0 || isInsideParkingGarageFootprint(v.x, v.z))) {
         const sinY = Math.sin(v.yaw);
         const cosY = Math.cos(v.yaw);
-        const aheadY = world.getGroundHeight(v.x + sinY * 1.8, v.z + cosY * 1.8);
-        const behindY = world.getGroundHeight(v.x - sinY * 1.8, v.z - cosY * 1.8);
-        if (Math.abs(aheadY - behindY) < 1.2) {
+        const aheadY = world.getGroundHeight(v.x + sinY * 1.8, v.z + cosY * 1.8, v.y);
+        const behindY = world.getGroundHeight(v.x - sinY * 1.8, v.z - cosY * 1.8, v.y);
+        if (Math.abs(aheadY - behindY) < 1.35) {
           slopePitch = -Math.atan2(aheadY - behindY, 3.6);
         }
       }
@@ -1568,7 +1586,8 @@ export class VehicleSystem {
       if (
         other === v ||
         other.despawned ||
-        (this.currentEra === 'cretaceous' && !other.isDelorean)
+        (this.currentEra === 'cretaceous' && !other.isDelorean) ||
+        Math.abs(v.y - other.y) > 2.4
       ) {
         continue;
       }

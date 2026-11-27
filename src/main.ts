@@ -1868,6 +1868,7 @@ function bootstrap(): () => void {
           wantedPhase: wanted.getPhase(),
           policeBanner: gameplayEvents.getPoliceBanner(),
           bazookaOrder: world.bazookaCooking?.getHudSnapshot() ?? null,
+          parkingMission: world.parkingGarage?.getMissionHud() ?? null,
         },
         focusPos,
         camera,
@@ -1914,7 +1915,8 @@ function bootstrap(): () => void {
           currentEra === '1986' && wanted.getPhase() === 'searching',
           currentEra,
           currentEra === 'cretaceous' ? (world.getDinoMinimapMarkers?.() ?? []) : [],
-          vessels.getMinimapMarkers()
+          vessels.getMinimapMarkers(),
+          currentEra === '1986' ? (world.parkingGarage?.getMissionMinimapTarget() ?? null) : null
         );
         if (inVr) {
           vr.markMinimapDirty();

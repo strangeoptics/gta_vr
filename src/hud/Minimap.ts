@@ -54,6 +54,15 @@ import {
 } from '../world/harbor/HarborLayout';
 import { PAY_N_SPRAY_BAY_X, PAY_N_SPRAY_FRONT_Z } from '../world/paynspray/PayNSprayGarage';
 import {
+  PARK_CENTER_X,
+  PARK_CENTER_Z,
+  PARK_DEPTH,
+  PARK_MIN_X,
+  PARK_MIN_Z,
+  PARK_WIDTH,
+} from '../world/parking/ParkingLayout';
+import type { ParkingMissionTargetBlip } from '../world/parking/ParkingMissionController';
+import {
   CAPE_OVERLOOK_CENTER_X,
   CAPE_OVERLOOK_CENTER_Z,
   CAPE_OVERLOOK_TIP_Z,
@@ -117,7 +126,8 @@ export class Minimap {
     showPoliceCones = false,
     era: TimeEra = '1986',
     dinos: readonly MinimapDinoMarker[] = [],
-    vessels: readonly MinimapVesselMarker[] = []
+    vessels: readonly MinimapVesselMarker[] = [],
+    missionTarget: ParkingMissionTargetBlip | null = null
   ): void {
     const ctx = this.ctx;
     const r = this.radius;
@@ -288,6 +298,28 @@ export class Minimap {
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 0.9;
       ctx.stroke();
+    }
+
+    // Active Parking Garage mission objective beacon
+    if (era === '1986' && missionTarget) {
+      const pulse = 5.4 + Math.sin(elapsedSec * 6.5) * 1.6;
+      ctx.save();
+      ctx.translate(missionTarget.x, missionTarget.z);
+      ctx.strokeStyle = missionTarget.isDelivery ? '#facc15' : '#2cf6ff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = missionTarget.isDelivery ? '#eab308' : '#0ea5e9';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 5.5px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(missionTarget.label, 0, 0.4);
+      ctx.restore();
     }
 
     ctx.restore();
@@ -567,6 +599,28 @@ export class Minimap {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('♫', 0, 0.5);
+    ctx.restore();
+
+    // Sunset Parkhaus '86 footprint & 'P' badge in Block NW (NW corner)
+    ctx.save();
+    ctx.fillStyle = '#3f4252';
+    ctx.strokeStyle = '#2cf6ff';
+    ctx.lineWidth = 0.85;
+    ctx.fillRect(PARK_MIN_X, PARK_MIN_Z, PARK_WIDTH, PARK_DEPTH);
+    ctx.strokeRect(PARK_MIN_X, PARK_MIN_Z, PARK_WIDTH, PARK_DEPTH);
+    ctx.translate(PARK_CENTER_X, PARK_CENTER_Z);
+    ctx.fillStyle = '#0ea5e9';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 7.5px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('P', 0, 0.5);
     ctx.restore();
 
     // Cliffside Luxury Villa (3rd Safehouse) marker at ~300m south of Club Eclipse

@@ -485,14 +485,17 @@ export class HudController {
     }
 
     const order = state.bazookaOrder;
+    const parkingMission = !order ? (state.parkingMission ?? null) : null;
     const orderKey = order
-      ? `${order.orderIndex}/${order.totalOrders}:${order.recipeName}:${order.currentLayers.join(',')}`
-      : '';
+      ? `b:${order.orderIndex}/${order.totalOrders}:${order.recipeName}:${order.currentLayers.join(',')}`
+      : parkingMission
+        ? `p:${parkingMission.phase}:${parkingMission.collectedCount}/${parkingMission.totalDrops}:${parkingMission.objective}:${parkingMission.timeRemainingSec ?? ''}`
+        : '';
     if (this.lastOrderTicketKey !== orderKey) {
       this.lastOrderTicketKey = orderKey;
-      if (!order) {
+      if (!order && !parkingMission) {
         this.orderTicketEl.classList.add('hidden');
-      } else {
+      } else if (order) {
         this.orderProgressEl.textContent = `Auftrag ${order.orderIndex} / ${order.totalOrders}`;
         this.orderNameEl.textContent = order.recipeName;
         this.orderLayersEl.textContent = '';
@@ -514,6 +517,35 @@ export class HudController {
             chip.textContent = `${i + 1}. ${INGREDIENTS[targetId].shortLabel}`;
           } else {
             chip.textContent = `${i + 1}. ${INGREDIENTS[targetId].shortLabel}`;
+          }
+          this.orderLayersEl.appendChild(chip);
+        }
+        this.orderTicketEl.classList.remove('hidden');
+      } else if (parkingMission) {
+        this.orderProgressEl.textContent =
+          parkingMission.timeRemainingSec !== null
+            ? `${parkingMission.title} · ⏱ ${parkingMission.timeRemainingSec}s`
+            : `${parkingMission.title} · ${parkingMission.collectedCount} / ${parkingMission.totalDrops}`;
+        this.orderNameEl.textContent = parkingMission.objective;
+        this.orderLayersEl.textContent = '';
+        const stageLabels = ['Ebene 1', 'Ebene 2', 'Dachdeck', 'Ausfahrt'];
+        for (let i = 0; i < stageLabels.length; i++) {
+          const chip = document.createElement('span');
+          chip.className = 'order-layer-chip';
+          const isDone =
+            i < parkingMission.collectedCount &&
+            (i < 3 || parkingMission.phase !== 'delivering');
+          const isNext =
+            (parkingMission.phase === 'collecting' && i === parkingMission.collectedCount) ||
+            (parkingMission.phase === 'delivering' && i === 3);
+          if (isDone) {
+            chip.classList.add('is-done');
+            chip.textContent = `✓ ${stageLabels[i]}`;
+          } else if (isNext) {
+            chip.classList.add('is-next');
+            chip.textContent = `▶ ${stageLabels[i]}`;
+          } else {
+            chip.textContent = stageLabels[i];
           }
           this.orderLayersEl.appendChild(chip);
         }

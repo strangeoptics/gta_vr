@@ -3,6 +3,15 @@ import { buildPoliceStation, type PoliceStationHandle } from './PoliceStation';
 import { buildArcadeHall, type ArcadeHallHandle } from './arcade/ArcadeHall';
 import { buildMuscleBeachGym, type MuscleBeachHandle } from './gym/MuscleBeachGym';
 import { buildPayNSprayGarage, type PayNSprayHandle } from './paynspray/PayNSprayGarage';
+import {
+  buildParkingGarage,
+  type ParkingGarageHandle,
+} from './parking/ParkingGarageBuilder';
+import {
+  getParkingGarageSurfaceHeight,
+  PARK_CENTER_X,
+  PARK_CENTER_Z,
+} from './parking/ParkingLayout';
 import type {
   AABB,
   BlockConfig,
@@ -858,13 +867,9 @@ function buildCityBlocks(
   const blockLayouts: BuildingSpec[][] = [
     // Block (0,0) Sunset Plaza (NW)
     [
+      // NW corner of Block (0, 0) is reserved for the procedural 4-level Sunset Parkhaus '86 (54 m x 44.5 m)
       {
-        localX: -22.0, localZ: -21.5, w: 39.0, d: 39.0, h: 28.0,
-        baseHex: '#f2b8a2', trimHex: '#fff0e6', neonHex: 0xff3e9d,
-        signTitle: 'SUNSET PLAZA', signSub: 'SUITES & LOUNGE', signFace: 'south',
-      },
-      {
-        localX: 22.0, localZ: -21.0, w: 38.0, d: 40.0, h: 21.0,
+        localX: 27.0, localZ: -21.0, w: 28.0, d: 40.0, h: 21.0,
         baseHex: '#a3dfd5', trimHex: '#e8faf7', neonHex: 0x2cf6ff,
       },
       // SW corner of Block (0, 0) is reserved for the procedural Pay 'n' Spray Autoshop Garage
@@ -1603,8 +1608,9 @@ export function buildWorld(
     subsystems.push(georgianHotel);
   }
 
-  // Pay 'n' Spray Autoshop Garage in rear Block NW (SW corner, facing Sunset Blvd)
+  // Pay 'n' Spray Autoshop Garage (SW corner) & 4-level Sunset Parkhaus '86 (NW corner) in Block NW
   let payNSpray: PayNSprayHandle | null = null;
+  let parkingGarage: ParkingGarageHandle | null = null;
   const blockNW = blocks.find((b) => b.col === 0 && b.row === 0);
   if (blockNW && !blockNW.reserved) {
     payNSpray = buildPayNSprayGarage({
@@ -1614,6 +1620,20 @@ export function buildWorld(
       worldMeshes,
       cameraZones,
       zoneVolumes,
+    });
+
+    parkingGarage = buildParkingGarage({
+      scene,
+      colliders,
+      solidVehicleColliders,
+      worldMeshes,
+      interactables,
+      cameraZones,
+      zoneVolumes,
+      shopHooks: config.shopHooks,
+    });
+    subsystems.push({
+      update: (elapsed, dt, playerPos) => parkingGarage?.update(elapsed, dt, playerPos),
     });
   }
 
@@ -1983,6 +2003,23 @@ export function buildWorld(
     });
   }
 
+  if (parkingGarage) {
+    portalCuller.registerZone({
+      id: 'parking-garage-building',
+      group: parkingGarage.buildingGroup,
+      shouldShow: (p) => p.z < 360,
+    });
+    portalCuller.registerZone({
+      id: 'parking-garage-interior',
+      group: parkingGarage.interiorGroup,
+      shouldShow: (p) => {
+        const dx = p.x - PARK_CENTER_X;
+        const dz = p.z - PARK_CENTER_Z;
+        return dx * dx + dz * dz <= 115 * 115;
+      },
+    });
+  }
+
   if (storefrontBlock?.petShopInteriorGroup) {
     portalCuller.registerZone({
       id: 'ny-petshop',
@@ -2200,6 +2237,7 @@ export function buildWorld(
     harborVessels: [...harborDistrict.vessels, ...cliffCoast.vessels],
     policeStation,
     payNSpray,
+    parkingGarage,
     nightclub,
     arcade: arcadeHall,
     gym: muscleBeachGym,
@@ -2317,7 +2355,7 @@ export function buildWorld(
       }
       return cameraMeshGrid.querySegment(p0, p1, 1.0, out);
     },
-    getGroundHeight(x: number, z: number): number {
+    getGroundHeight(x: number, z: number, currentY?: number): number {
       if (currentEra === 'orbit') {
         return STATION_FLOOR_Y;
       }
@@ -2329,6 +2367,12 @@ export function buildWorld(
       }
       if (z > COAST_START_Z) {
         return getCliffCoastGroundHeight(x, z);
+      }
+      if (parkingGarage) {
+        const parkY = getParkingGarageSurfaceHeight(x, z, currentY);
+        if (parkY !== null) {
+          return parkY;
+        }
       }
       return getTerrainHeight(x, z, blocks);
     },

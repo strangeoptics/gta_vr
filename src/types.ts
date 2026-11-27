@@ -5,6 +5,8 @@ import type { GeorgianPianoHandle } from './world/georgian/GeorgianPiano';
 import type { CashPickupsHandle } from './world/CashPickups';
 import type { PoliceStationHandle } from './world/PoliceStation';
 import type { PayNSprayHandle } from './world/paynspray/PayNSprayGarage';
+import type { ParkingGarageHandle } from './world/parking/ParkingGarageBuilder';
+import type { ParkingMissionHudSnapshot } from './world/parking/ParkingMissionController';
 import type { NightclubHandle } from './world/nightclub/NightclubDistrict';
 import type { NightclubHooks } from './world/nightclub/NightclubMechanics';
 import type { ArcadeHallHandle } from './world/arcade/ArcadeHall';
@@ -363,6 +365,7 @@ export interface World {
   readonly georgianPiano?: GeorgianPianoHandle | null;
   readonly policeStation: PoliceStationHandle | null;
   readonly payNSpray: PayNSprayHandle | null;
+  readonly parkingGarage?: ParkingGarageHandle | null;
   readonly nightclub?: NightclubHandle | null;
   readonly arcade?: ArcadeHallHandle | null;
   readonly gym?: MuscleBeachHandle | null;
@@ -387,7 +390,7 @@ export interface World {
   queryColliders(minX: number, maxX: number, minZ: number, maxZ: number, out?: AABB[]): readonly AABB[];
   queryVehicleColliders(minX: number, maxX: number, minZ: number, maxZ: number, out?: AABB[]): readonly AABB[];
   queryCameraMeshes(p0: THREE.Vector3, p1: THREE.Vector3, out?: THREE.Object3D[]): readonly THREE.Object3D[];
-  getGroundHeight(x: number, z: number): number;
+  getGroundHeight(x: number, z: number, currentY?: number): number;
   getWaterSurfaceY?(x: number, z: number): number;
   getZoneName(x: number, y: number, z: number): string;
   getCameraZone(x: number, y: number, z: number): CameraZoneVolume | null;
@@ -518,4 +521,5 @@ export interface HudState {
   wantedPhase: WantedPhase;
   policeBanner: PoliceBannerState | null;
   bazookaOrder: BazookaOrderHudSnapshot | null;
+  parkingMission?: ParkingMissionHudSnapshot | null;
 }
