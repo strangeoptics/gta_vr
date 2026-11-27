@@ -39,6 +39,7 @@ const RADIO_INTERVAL_MAX_SEC = 115;
  * - PCPD Police Dispatch (`public/audio/police/*.mp3`, VHF bandpass bus)
  * - Palm FM 86.4 Radio DJ & 80s Commercials (`public/audio/radio/*.mp3`, warm FM bus)
  * - Space Elevator & Orbital Station AI (`public/audio/space/*.mp3`, sci-fi intercom bus)
+ * - 24/7 Supermarket Cashier, Enzo (Auto-Export) & Pay 'n' Spray Mechanic (`npc` bus)
  *
  * Zero per-frame allocations; degrades gracefully if clips have not been generated yet.
  */

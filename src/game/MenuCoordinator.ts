@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { HudState, World } from '../types';
 import type { AudioEngine } from '../audio/AudioEngine';
+import type { WorldVoiceSystem } from '../audio/WorldVoiceSystem';
 import type { FireBurpEffect } from '../player/FireBurpEffect';
 import type { PlayerController } from '../player/PlayerController';
 import type { WeaponId } from '../player/PlayerLoadout';
@@ -32,6 +33,7 @@ export interface MenuCoordinatorDeps {
   readonly session: GameSession;
   readonly player: PlayerController;
   readonly audio: AudioEngine;
+  readonly worldVoices?: WorldVoiceSystem;
   readonly fireBurp: FireBurpEffect;
   readonly persistCurrentPlayer: (markSavedNow?: boolean) => PlayerSlotSave;
   readonly applyProfileToScene: (profile: PlayerSlotSave) => void;
@@ -145,7 +147,7 @@ export class MenuCoordinator {
       },
       onSelectOrBuyWeapon: (weaponId) => this.handleSelectOrBuyWeapon(weaponId),
       onBuyWeaponAmmo: (weaponId) => this.handleBuyWeaponAmmo(weaponId),
-      onBuyShopItem: (_shopId, item) => this.handleBuyShopItem(item),
+      onBuyShopItem: (shopId, item) => this.handleBuyShopItem(shopId, item),
       onTvPrev: () => this.handleTvStep(-1),
       onTvNext: () => this.handleTvStep(1),
       onClose: () => this.exitSafeSpaceMode(true),
@@ -164,7 +166,7 @@ export class MenuCoordinator {
       },
       onSelectOrBuyWeapon: (weaponId) => this.handleSelectOrBuyWeapon(weaponId),
       onBuyWeaponAmmo: (weaponId) => this.handleBuyWeaponAmmo(weaponId),
-      onBuyShopItem: (_shopId, item) => this.handleBuyShopItem(item),
+      onBuyShopItem: (shopId, item) => this.handleBuyShopItem(shopId, item),
       onTvPrev: () => {
         const tv = this.getActiveTv();
         if (!tv) return null;
@@ -531,7 +533,7 @@ export class MenuCoordinator {
     return res.snapshot;
   }
 
-  private handleBuyShopItem(item: ShopItemDef): EconomySnapshot | null {
+  private handleBuyShopItem(shopId: ShopId, item: ShopItemDef): EconomySnapshot | null {
     const res = this.deps.session.buyShopItem(
       item,
       this.deps.player.avatar.getWeaponId(),
@@ -539,6 +541,9 @@ export class MenuCoordinator {
     );
     if (!res) return null;
     this.playOutcomeSound(res.sound);
+    if (shopId === 'supermarket') {
+      this.deps.worldVoices?.triggerCheckoutVoice(res.ok ? 'paid' : 'no_money');
+    }
     if (res.ok) this.deps.persistCurrentPlayer(false);
     if (res.fireBurp) {
       this.exitSafeSpaceMode(true);

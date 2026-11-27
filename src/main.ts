@@ -285,6 +285,7 @@ function bootstrap(): () => void {
     session,
     player,
     audio,
+    worldVoices,
     fireBurp,
     persistCurrentPlayer,
     applyProfileToScene: (profile: PlayerSlotSave) => {
