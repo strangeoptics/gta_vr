@@ -11,6 +11,7 @@
     "audit:geometry": "node scripts/audit-geometry.mjs",
     "check:all": "npm run check && npm run audit:perf && npm run build",
     "generate:voices": "node scripts/generate-kitt-voices.mjs",
+    "generate:world-voices": "node scripts/generate-world-voices.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },

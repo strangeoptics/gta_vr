@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PoliceBannerState, World } from '../types';
 import type { AudioEngine } from '../audio/AudioEngine';
+import type { WorldVoiceSystem } from '../audio/WorldVoiceSystem';
 import type { PlayerController } from '../player/PlayerController';
 import { DEFAULT_SPAWN, type PlayerSlotSave } from '../player/PlayerProfiles';
 import type { PoliceSystem, PlayerVehicleState } from '../police/PoliceSystem';
@@ -25,6 +26,7 @@ export interface GameplayEventsDeps {
   readonly vehicles: VehicleSystem;
   readonly vessels: VesselSystem;
   readonly kittAi: KittAiSystem;
+  readonly worldVoices?: WorldVoiceSystem;
   readonly wanted: WantedSystem;
   readonly police: PoliceSystem;
   readonly vrGrab: VrGrabSystem;
@@ -613,6 +615,7 @@ export class GameplayEvents {
           this.policeBannerTimer = 3.4;
           persistCurrentPlayer(false);
           audio.playArrestedSting();
+          this.deps.worldVoices?.triggerPoliceDispatch('arrested', paused, 0.35);
         },
         onPlayerHit: (damage) => {
           const res = session.applyDamageAndCheckDefeat(damage);
@@ -654,12 +657,16 @@ export class GameplayEvents {
         menus.showToast(`🚨 PCPD-FAHNDUNG (${stars}): ${ev.reason}`);
         if (activeCar?.isKitt) {
           kittAi.trigger('wanted', paused);
+        } else {
+          this.deps.worldVoices?.triggerWantedLevelDispatch(ev.level, paused);
         }
       } else if (ev.type === 'evaded') {
         audio.playWantedCleared();
+        this.deps.worldVoices?.triggerPoliceDispatch('evaded', paused, 0.28);
         menus.showToast('✓ Fahndung beendet — Polizei abgehängt!');
       } else if (ev.type === 'cleared_safespace') {
         audio.playWantedCleared();
+        this.deps.worldVoices?.triggerPoliceDispatch('evaded', paused, 0.28);
         menus.showToast(
           `✓ Sicher in ${ev.label ?? 'Safe Space (Zimmer 301)'} — Fahndung beendet.`
         );

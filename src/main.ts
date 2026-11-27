@@ -13,6 +13,7 @@ import { VehicleSystem } from './vehicles/VehicleSystem';
 import { VesselSystem } from './vehicles/VesselSystem';
 import { KittAiSystem } from './vehicles/KittAiSystem';
 import { AudioEngine } from './audio/AudioEngine';
+import { WorldVoiceSystem } from './audio/WorldVoiceSystem';
 import type { VehicleObstacle } from './engine/Physics';
 import { PerfMonitor } from './engine/PerfMonitor';
 import { RagdollSystem, type MovingVehicleHitbox } from './engine/RagdollSystem';
@@ -113,6 +114,7 @@ function bootstrap(): () => void {
   let spaceRideRef: SpaceElevatorRideController | null = null;
   let playerRef: PlayerController | null = null;
   let audioRef: AudioEngine | null = null;
+  let worldVoicesRef: WorldVoiceSystem | null = null;
   let toastRef: ((msg: string) => void) | null = null;
 
   const world = buildWorld(scene, renderer, {
@@ -139,7 +141,10 @@ function bootstrap(): () => void {
       hasSpacesuit: () => playerRef?.hasSpacesuit() ?? false,
       onAirlockNotice: (msg) => toastRef?.(msg),
       onAirlockHiss: () => audioRef?.playAirlockHiss(),
-      onAirlockWarning: () => audioRef?.playAirlockWarning(),
+      onAirlockWarning: () => {
+        audioRef?.playAirlockWarning();
+        worldVoicesRef?.triggerSpaceAnnouncement('airlock_warn');
+      },
     },
     backroomsHooks: {
       onAmbientSound: (kind, x, y, z, gainScale) => {
@@ -182,9 +187,22 @@ function bootstrap(): () => void {
   const audio = new AudioEngine();
   audioRef = audio;
   const kittAi = new KittAiSystem(audio);
+  const worldVoices = new WorldVoiceSystem(audio);
+  worldVoicesRef = worldVoices;
   const wanted = new WantedSystem();
   const police = new PoliceSystem(scene);
   const minimap = new Minimap(minimapCanvas);
+
+  const worldVoiceCtxScratch = {
+    paused: false,
+    in1986Era: true,
+    inVehicle: false,
+    musicEnabled: true,
+    inClub: false,
+    inSafeSpaceTv: false,
+    wantedActive: false,
+    kittSpeaking: false,
+  };
 
   // Reusable scratch vectors & pools for hot loop (0 per-frame allocations)
   const muzzlePosTmp = new THREE.Vector3();
@@ -318,6 +336,7 @@ function bootstrap(): () => void {
     vehicles,
     vessels,
     audio,
+    worldVoices,
     showToast,
   });
   spaceRideRef = spaceRide;
@@ -396,6 +415,7 @@ function bootstrap(): () => void {
     vehicles,
     vessels,
     kittAi,
+    worldVoices,
     wanted,
     police,
     vrGrab,
@@ -1304,7 +1324,7 @@ function bootstrap(): () => void {
         }
         focusPos.copy(player.position);
         camera.getWorldDirection(burpDirTmp);
-    world.update(elapsed, dt, focusPos, burpDirTmp);
+        world.update(elapsed, dt, focusPos, burpDirTmp);
       } else if (tentWake.isActive()) {
         tentWake.update(
           dt,
@@ -1705,6 +1725,16 @@ function bootstrap(): () => void {
     }
 
     const kittSubtitle = paused ? null : kittAi.update(dt);
+    worldVoiceCtxScratch.paused = paused;
+    worldVoiceCtxScratch.in1986Era = currentEra === '1986';
+    worldVoiceCtxScratch.inVehicle = isPilotingAny;
+    worldVoiceCtxScratch.musicEnabled = audio.isMusicEnabled();
+    worldVoiceCtxScratch.inClub = Boolean(clubAudioHint && clubAudioHint.zone !== 'outside');
+    worldVoiceCtxScratch.inSafeSpaceTv = menus.isSafeSpaceOpen();
+    worldVoiceCtxScratch.wantedActive = wanted.isWanted();
+    worldVoiceCtxScratch.kittSpeaking = kittSubtitle !== null;
+    const worldVoiceSubtitle = worldVoices.update(dt, worldVoiceCtxScratch);
+    const activeVoiceSubtitle = kittSubtitle ?? worldVoiceSubtitle;
     const promptText = spaceRide.isRiding()
       ? '[F] Weltraum-Lift-Fahrt überspringen'
       : tentWake.isActive()
@@ -1737,7 +1767,7 @@ function bootstrap(): () => void {
           isZeroG: player.isZeroGravity(),
           fluxCooldownSec: vehicles.getFluxCooldownSec(),
           fluxReady: vehicles.isFluxReady(),
-          kittSubtitle,
+          kittSubtitle: activeVoiceSubtitle,
           wantedLevel: wanted.getLevel(),
           wantedPhase: wanted.getPhase(),
           policeBanner: gameplayEvents.getPoliceBanner(),
@@ -1947,6 +1977,8 @@ function bootstrap(): () => void {
     world.gym?.dispose();
     vrBinoculars.dispose();
     vr.dispose();
+    kittAi.dispose();
+    worldVoices.dispose();
   };
 }
 

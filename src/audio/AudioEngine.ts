@@ -51,6 +51,13 @@ interface NoiseBurstSpec {
   };
 }
 
+export type VoiceAudioProfile = 'kitt' | 'police' | 'radio' | 'space';
+
+export interface PlayVoiceClipOptions {
+  readonly profile?: VoiceAudioProfile;
+  readonly delaySec?: number;
+}
+
 const WHITE_NOISE_BUFFER_SEC = 2.0;
 const GARAGE_DOOR_DURATION_SEC = 0.72;
 
@@ -113,8 +120,11 @@ export class AudioEngine {
   private nextNoteTime = 0;
   private stepIndex = 0;
 
-  // Pre-generated neural voice bus & decoded buffer cache (e.g. K.I.T.T. cockpit speaker)
+  // Pre-generated neural voice buses & decoded buffer cache (K.I.T.T., PCPD, Palm FM, Orbital AI)
   private voiceInput: AudioNode | null = null;
+  private policeVoiceInput: AudioNode | null = null;
+  private radioVoiceInput: AudioNode | null = null;
+  private spaceVoiceInput: AudioNode | null = null;
   private activeVoiceSource: AudioBufferSourceNode | null = null;
   private isVoicePlaying = false;
   private externalSpeechDucked = false;
@@ -763,6 +773,70 @@ export class AudioEngine {
     voiceGain.connect(dest);
 
     this.voiceInput = highpass;
+
+    // 1980s VHF police dispatch radio bandpass (420 Hz - 2.9 kHz)
+    const policeHp = ctx.createBiquadFilter();
+    policeHp.type = 'highpass';
+    policeHp.frequency.value = 420;
+    const policeMid = ctx.createBiquadFilter();
+    policeMid.type = 'peaking';
+    policeMid.frequency.value = 1650;
+    policeMid.Q.value = 1.4;
+    policeMid.gain.value = 4.5;
+    const policeLp = ctx.createBiquadFilter();
+    policeLp.type = 'lowpass';
+    policeLp.frequency.value = 2950;
+    const policeGain = ctx.createGain();
+    policeGain.gain.value = 0.88;
+    policeHp.connect(policeMid);
+    policeMid.connect(policeLp);
+    policeLp.connect(policeGain);
+    policeGain.connect(dest);
+    this.policeVoiceInput = policeHp;
+
+    // Warm 1986 FM broadcast radio bus (Palm FM 86.4)
+    const radioHp = ctx.createBiquadFilter();
+    radioHp.type = 'highpass';
+    radioHp.frequency.value = 90;
+    const radioWarm = ctx.createBiquadFilter();
+    radioWarm.type = 'peaking';
+    radioWarm.frequency.value = 240;
+    radioWarm.Q.value = 0.85;
+    radioWarm.gain.value = 1.8;
+    const radioLp = ctx.createBiquadFilter();
+    radioLp.type = 'lowpass';
+    radioLp.frequency.value = 11500;
+    const radioGain = ctx.createGain();
+    radioGain.gain.value = 0.94;
+    radioHp.connect(radioWarm);
+    radioWarm.connect(radioLp);
+    radioLp.connect(radioGain);
+    radioGain.connect(dest);
+    this.radioVoiceInput = radioHp;
+
+    // Crisp orbital sci-fi intercom bus (Space Elevator / Station AI)
+    const spaceHp = ctx.createBiquadFilter();
+    spaceHp.type = 'highpass';
+    spaceHp.frequency.value = 190;
+    const spaceCrisp = ctx.createBiquadFilter();
+    spaceCrisp.type = 'peaking';
+    spaceCrisp.frequency.value = 3100;
+    spaceCrisp.Q.value = 1.25;
+    spaceCrisp.gain.value = 3.0;
+    const spaceLp = ctx.createBiquadFilter();
+    spaceLp.type = 'lowpass';
+    spaceLp.frequency.value = 6800;
+    const spaceGain = ctx.createGain();
+    spaceGain.gain.value = 0.92;
+    spaceHp.connect(spaceCrisp);
+    spaceCrisp.connect(spaceLp);
+    spaceLp.connect(spaceGain);
+    spaceGain.connect(dest);
+    this.spaceVoiceInput = spaceHp;
+  }
+
+  public isVoiceBusy(): boolean {
+    return this.isVoicePlaying || this.externalSpeechDucked;
   }
 
   private decodeQueuedVoiceBuffers(): void {
@@ -819,7 +893,7 @@ export class AudioEngine {
    * Plays a preloaded neural voice clip through the cockpit voice bus with automatic music ducking.
    * Returns the exact clip duration in seconds if played, or `null` if the buffer is unavailable.
    */
-  public playVoiceClip(clipPath: string): number | null {
+  public playVoiceClip(clipPath: string, options?: PlayVoiceClipOptions): number | null {
     if (!this.ctx || !this.voiceInput) return null;
     const buffer = this.voiceBuffers.get(clipPath);
     if (!buffer) {
@@ -833,9 +907,22 @@ export class AudioEngine {
 
     this.stopVoice();
 
+    const profile = options?.profile ?? 'kitt';
+    const targetInput =
+      profile === 'police'
+        ? (this.policeVoiceInput ?? this.voiceInput)
+        : profile === 'radio'
+          ? (this.radioVoiceInput ?? this.voiceInput)
+          : profile === 'space'
+            ? (this.spaceVoiceInput ?? this.voiceInput)
+            : this.voiceInput;
+
+    const delaySec = Math.max(0, options?.delaySec ?? 0);
+    const startAt = this.ctx.currentTime + delaySec;
+
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
-    src.connect(this.voiceInput);
+    src.connect(targetInput);
     this.activeVoiceSource = src;
     this.isVoicePlaying = true;
     this.syncMusicGainTarget();
@@ -848,7 +935,7 @@ export class AudioEngine {
       }
     };
 
-    src.start(this.ctx.currentTime);
+    src.start(startAt);
     return buffer.duration;
   }
 

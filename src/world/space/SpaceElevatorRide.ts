@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { InputState, World } from '../../types';
 import type { AudioEngine } from '../../audio/AudioEngine';
+import type { WorldVoiceSystem } from '../../audio/WorldVoiceSystem';
 import type { PlayerController } from '../../player/PlayerController';
 import type { VehicleSystem } from '../../vehicles/VehicleSystem';
 import type { VesselSystem } from '../../vehicles/VesselSystem';
@@ -29,6 +30,7 @@ export interface SpaceElevatorRideDeps {
   readonly vehicles: VehicleSystem;
   readonly vessels: VesselSystem;
   readonly audio: AudioEngine;
+  readonly worldVoices?: WorldVoiceSystem;
   readonly showToast: (msg: string) => void;
 }
 
@@ -83,6 +85,7 @@ export class SpaceElevatorRideController {
         -Math.PI * 0.5
       );
       audio.playSpaceElevatorHum(RIDE_DURATION_SEC);
+      this.deps.worldVoices?.triggerSpaceAnnouncement('launch_up');
       showToast('🚀 Lift-Kapsel gestartet — Du kannst dich frei bewegen & durch den Glasboden nach unten schauen!');
     } else {
       player.setZeroGravity(false);
@@ -97,6 +100,7 @@ export class SpaceElevatorRideController {
         -Math.PI * 0.5
       );
       audio.playSpaceElevatorHum(RIDE_DURATION_SEC);
+      this.deps.worldVoices?.triggerSpaceAnnouncement('launch_down');
       showToast('🌍 Rückfahrt nach Palm City \'86 — Abstieg in der Panorama-Kapsel...');
     }
   }
@@ -248,8 +252,10 @@ export class SpaceElevatorRideController {
       if (milestone > this.lastMilestone && milestone > 0) {
         this.lastMilestone = milestone;
         if (milestone === 1) {
+          this.deps.worldVoices?.triggerSpaceAnnouncement('karman');
           showToast('🛰 Höhe: 100 km (Kármán-Linie) — Atmosphäre verlassen...');
         } else if (milestone === 2) {
+          this.deps.worldVoices?.triggerSpaceAnnouncement('approach');
           showToast('🛰 Höhe: 28.000 km — Anflug auf Gegengewichts-Raumstation...');
         }
       }
@@ -286,6 +292,7 @@ export class SpaceElevatorRideController {
         STATION_ARRIVAL_YAW
       );
       audio.playSaveChime();
+      this.deps.worldVoices?.triggerSpaceAnnouncement('arrived_orbit');
       showToast('🌌 Ankunft im Geostationären Orbit (35.786 km) — Willkommen auf der Raumstation!');
     } else {
       player.setZeroGravity(false);
@@ -296,6 +303,7 @@ export class SpaceElevatorRideController {
         SPACE_BASE_RETURN_YAW
       );
       audio.playSaveChime();
+      this.deps.worldVoices?.triggerSpaceAnnouncement('arrived_earth');
       showToast('🌴 Willkommen zurück in Palm City \'86 — Weltraum-Lift Anker-Terminal.');
     }
   }
