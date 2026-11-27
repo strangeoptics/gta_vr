@@ -118,6 +118,7 @@ function bootstrap(): () => void {
     shopHooks: hookRouter.shopHooks,
     policeStationHooks: hookRouter.policeStationHooks,
     nightclubHooks: hookRouter.nightclubHooks,
+    arcadeHooks: hookRouter.arcadeHooks,
     spaceElevatorHooks: {
       onLaunchToOrbit: () => spaceRideRef?.startRide('up'),
       onReturnToEarth: () => spaceRideRef?.startRide('down'),
@@ -554,6 +555,12 @@ function bootstrap(): () => void {
     isDriving: () => vehicles.isDriving() || vessels.isPiloting(),
     isSeated: () => player.isSeated(),
     isDevPanelOpen: () => menus.isDevPanelOpen(),
+    isArcadePlaying: () => world.arcade?.controller.isPlaying() ?? false,
+    onExitArcade: () => {
+      world.arcade?.controller.stopPlaying();
+      player.avatar.setVisible(true);
+      audio.playUiClick();
+    },
     getSafeSpaceMode: () => menus.getSafeSpaceMode(),
     onPointerLockChange: (locked) => menus.handlePointerLockChange(locked),
     onBeforeUnload: () => {
@@ -1389,7 +1396,37 @@ function bootstrap(): () => void {
           );
           police.appendPlayerObstacles(activeVehicleObstacles, vehicleObstaclePool, obsIdx);
 
-          if (inVr) {
+          const arcadeCtrl = world.arcade?.controller ?? null;
+          if (arcadeCtrl?.isPlaying()) {
+            const arcLeft = inVr ? (vrInput?.moveAxisX ?? 0) < -0.25 : input.left;
+            const arcRight = inVr ? (vrInput?.moveAxisX ?? 0) > 0.25 : input.right;
+            const arcUp = inVr ? (vrInput?.moveAxisY ?? 0) < -0.25 : input.forward;
+            const arcDown = inVr ? (vrInput?.moveAxisY ?? 0) > 0.25 : input.backward;
+            const arcAction = inVr
+              ? Boolean(vrInput?.fireHeld || vrInput?.menuSelectPressed)
+              : input.jump;
+            arcadeCtrl.updateActiveInput(
+              dt,
+              arcLeft,
+              arcRight,
+              arcUp,
+              arcDown,
+              arcAction,
+              player.position
+            );
+            if (!inVr) {
+              const camTarget = arcadeCtrl.getActiveCameraTarget();
+              if (camTarget) {
+                player.avatar.setVisible(false);
+                camera.position.lerp(camTarget.cameraPos, Math.min(1, dt * 10));
+                camera.lookAt(camTarget.cameraLookAt);
+              }
+            }
+            if (inVr && vrInput?.menuClosePressed) {
+              arcadeCtrl.stopPlaying();
+              audio.playUiClick();
+            }
+          } else if (inVr) {
             if (!vrMenuOpen) {
               const swimRes = vrSwim.update(
                 dt,
@@ -1422,6 +1459,9 @@ function bootstrap(): () => void {
               );
             }
           } else {
+            if (!player.avatar.root.visible && player.cameraMode === 'third') {
+              player.avatar.setVisible(true);
+            }
             player.avatar.setCarrying(vrGrab.isDesktopHolding());
             const prevJump = input.jump;
             if (world.nightclub?.isDancing()) input.jump = false;
@@ -1847,6 +1887,7 @@ function bootstrap(): () => void {
     window.removeEventListener('resize', onWindowResize);
     inputController.dispose();
     menus.dispose();
+    world.arcade?.dispose();
     vrBinoculars.dispose();
     vr.dispose();
   };

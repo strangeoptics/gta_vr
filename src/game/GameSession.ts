@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type {
+  ArcadeHooks,
   PoliceBannerState,
   PoliceStationHooks,
   SafeSpaceHooks,
@@ -51,6 +52,7 @@ export class WorldHookRouter {
   private shopImpl: ShopHooks | null = null;
   private policeStationImpl: PoliceStationHooks | null = null;
   private nightclubImpl: NightclubHooks | null = null;
+  private arcadeImpl: ArcadeHooks | null = null;
 
   public readonly safeSpaceHooks: SafeSpaceHooks = {
     onOpenWardrobe: (ctx) => this.safeSpaceImpl?.onOpenWardrobe(ctx),
@@ -101,16 +103,27 @@ export class WorldHookRouter {
     hasHotelRoomKey: () => this.nightclubImpl?.hasHotelRoomKey?.() ?? false,
   };
 
+  public readonly arcadeHooks: ArcadeHooks = {
+    onSpendCoin: (amount, gameTitle) => this.arcadeImpl?.onSpendCoin(amount, gameTitle) ?? false,
+    onEarnPrize: (amount, gameTitle) => this.arcadeImpl?.onEarnPrize(amount, gameTitle),
+    onNotice: (message) => this.arcadeImpl?.onNotice(message),
+    onStartArcadePlay: (gameTitle) => this.arcadeImpl?.onStartArcadePlay?.(gameTitle),
+    onStopArcadePlay: () => this.arcadeImpl?.onStopArcadePlay?.(),
+    getPlayerName: () => this.arcadeImpl?.getPlayerName?.() ?? 'YOU',
+  };
+
   public bind(
     safeSpace: SafeSpaceHooks,
     shop: ShopHooks,
     policeStation?: PoliceStationHooks,
-    nightclub?: NightclubHooks
+    nightclub?: NightclubHooks,
+    arcade?: ArcadeHooks
   ): void {
     this.safeSpaceImpl = safeSpace;
     this.shopImpl = shop;
     this.policeStationImpl = policeStation ?? null;
     this.nightclubImpl = nightclub ?? null;
+    this.arcadeImpl = arcade ?? null;
   }
 }
 

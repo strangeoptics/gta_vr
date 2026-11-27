@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildPoliceStation, type PoliceStationHandle } from './PoliceStation';
+import { buildArcadeHall, type ArcadeHallHandle } from './arcade/ArcadeHall';
 import { buildPayNSprayGarage, type PayNSprayHandle } from './paynspray/PayNSprayGarage';
 import type {
   AABB,
@@ -820,10 +821,7 @@ function buildCityBlocks(
         localX: -22.0, localZ: 22.2, w: 38.5, d: 38.0, h: 18.0,
         baseHex: '#e6c5eb', trimHex: '#faf0fc', neonHex: 0xff47a3,
       },
-      {
-        localX: 22.0, localZ: 22.0, w: 38.5, d: 38.5, h: 21.0,
-        baseHex: '#f5dfb2', trimHex: '#fff8e6', neonHex: 0xffae42,
-      },
+      // SE corner of Block (0, 1) is reserved for the procedural Pixel Palace '86 Neon Arcade Hall
     ],
     // Block (1,1) Ocean Club (SE, facing Ocean Drive)
     [
@@ -1541,8 +1539,9 @@ export function buildWorld(
     });
   }
 
-  // PCPD Police Station Hero Precinct (Block 0,1 NE corner facing Central St & Sunset Blvd)
+  // PCPD Police Station Hero Precinct (Block 0,1 NE corner) & Pixel Palace '86 Neon Arcade (SE corner)
   let policeStation: PoliceStationHandle | null = null;
+  let arcadeHall: ArcadeHallHandle | null = null;
   const blockSW = blocks.find((b) => b.col === 0 && b.row === 1);
   if (blockSW && !blockSW.reserved) {
     const station = buildPoliceStation({
@@ -1557,6 +1556,21 @@ export function buildWorld(
     });
     policeStation = station;
     subsystems.push({ update: (elapsed, dt) => station.update(elapsed, dt) });
+
+    const arcade = buildArcadeHall({
+      scene,
+      colliders,
+      solidVehicleColliders,
+      worldMeshes,
+      interactables,
+      cameraZones,
+      zoneVolumes,
+      arcadeHooks: config.arcadeHooks,
+    });
+    arcadeHall = arcade;
+    subsystems.push({
+      update: (elapsed, dt, playerPos) => arcade.update(elapsed, dt, playerPos),
+    });
   }
 
   // Ocean Drive Storefront Block (Block 1,1 NE corner: Bazooka Imbiss, Smoke on the Water, 24/7 Supermarket)
@@ -1863,6 +1877,18 @@ export function buildWorld(
     });
   }
 
+  if (arcadeHall) {
+    portalCuller.registerZone({
+      id: 'arcade-interior',
+      group: arcadeHall.interiorGroup,
+      shouldShow: (p) => {
+        const dx = p.x - -36.0;
+        const dz = p.z - 80.0;
+        return dx * dx + dz * dz <= 58 * 58;
+      },
+    });
+  }
+
   if (storefrontBlock?.petShopInteriorGroup) {
     portalCuller.registerZone({
       id: 'ny-petshop',
@@ -2071,6 +2097,7 @@ export function buildWorld(
     policeStation,
     payNSpray,
     nightclub,
+    arcade: arcadeHall,
     bazookaCooking,
     hederaElevatorButtons: hederaHotel?.elevatorButtons ?? [],
     cliffVillaSafe: cliffCoast.wallSafe,

@@ -30,7 +30,8 @@
       <p>
         Das 2×2-Stadtnetz von Palm City '86 verbindet 1980er-Art-Deco-Hotels am Ocean Drive mit einer
         begehbaren Ladenzeile, einem New Yorker Zooladen, dem Nachtclub <em>Club Eclipse</em>, der
-        <em>Skid Row</em> Zeltstadt, <em>Pay 'n' Spray</em> und der lebendigen Strandpromenade.
+        begehbaren Neon-Arcade-Halle <em>Pixel Palace '86</em>, der <em>Skid Row</em> Zeltstadt,
+        <em>Pay 'n' Spray</em> und der lebendigen Strandpromenade.
       </p>
     </section>
 
@@ -43,6 +44,7 @@
       <a href="#club">Club Eclipse</a>
       <a href="#skidrow">Skid Row &amp; Ruined Hotel</a>
       <a href="#paynspray">Pay 'n' Spray</a>
+      <a href="#arcade">Pixel Palace '86 (Arcade)</a>
       <a href="#strand">Strand, Surf &amp; Wildlife</a>
     </nav>
 
@@ -102,7 +104,7 @@
           <ul>
             <li><strong>8-stöckiges Wahrzeichen</strong> in Türkis &amp; Gold mit gestreifter Markise, Veranda-Tischen und US-Dachflagge.</li>
             <li><strong>Lobby („The Georgian Room“):</strong> Elegante Cocktailbar, Lounge-Sofa, spielbarer Konzertflügel (Grand Piano) und Messing-Aufzug.</li>
-            <li><strong>2. Stock:</strong> 4 möblierte Suiten (201/202 mit Meerblick und Sesseln, 203/204) sowie ein markanter südlicher 90°-L-Korridor.</li>
+            <li><strong>2. Stock:</strong> Abgeschlossener, gelb tapezierter Liminal-Korridor (identische Texturen, Leuchtstoff-Beleuchtung &amp; Nebel wie in Level 0) mit 4 geschlossenen Zimmertüren und südlichem 90°-L-Knick.</li>
           </ul>
         </div>
         <div class="card">
@@ -322,7 +324,45 @@
       </div>
     </section>
 
-    <!-- 8. Strand, Promenade, Surf & Wildlife -->
+    <!-- 8. Pixel Palace '86 (Neon-Arcade) -->
+    <section class="section" id="arcade">
+      <div class="section-header">
+        <h2>Pixel Palace '86 — Neon-Arcade-Halle</h2>
+        <span class="section-loc">Block SW · SO-Ecke südlich der PCPD-Wache (x ∈ [-54, -18], z ∈ [62, 98])</span>
+      </div>
+      <div class="card-grid-2">
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-pink">3 Spielbare CRT-Automaten</span>
+            <span class="badge badge-cyan">Begehbar &amp; VR-Ready</span>
+            <span class="badge badge-gold">Hall of Fame</span>
+          </div>
+          <h3>Atmosphäre, Architektur &amp; Live-Highscore-Tafel</h3>
+          <ul>
+            <li><strong>80er-Retro-Halle:</strong> Dunkelviolett-türkise Art-Deco-Fassade mit großem Bloom-Neonschild <em>PIXEL PALACE '86</em>, offenem Haupteingang zur Zentralen Nord-Süd-Straße, UV-Musterteppich, Neon-Deckenschienen und 10 dekorativen Retro-Automaten entlang der Wände.</li>
+            <li><strong>Token- &amp; Preis-Theke:</strong> Mit animiertem Arcade-Mitarbeiter sowie 2 spielenden 80er-Besuchern vor den Automaten.</li>
+            <li><strong>Live-Hall-of-Fame (<code>localStorage</code>):</strong> Große leuchtende Highscore-Wandtafel an der Rückwand, die permanent die Top-5-Rekorde aller 3 Automaten (vorgeladen mit 80er-Legenden wie <code>SON</code>, <code>KIT</code>, <code>DOC</code>) speichert und bei jedem neuen Rekord sofort aktualisiert.</li>
+            <li><strong>Echtzeit-CRT &amp; 8-Bit-Audio:</strong> Alle 3 Hero-Automaten rendern live auf ihre 3D-CRT-Monitore (gedrosselter Attract-Mode im Leerlauf, volle 60 FPS beim Spielen) inklusive prozeduraler 8-Bit-Chiptune-SFX (Coin-Insert, Laser, Treffer, Checkpoint, Highscore-Fanfare).</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-gold">$5 Einwurf</span>
+            <span class="badge badge-green">Bis $200 + $100 Rekord-Bonus</span>
+            <span class="badge badge-purple">Desktop &amp; Quest 3 VR</span>
+          </div>
+          <h3>Die 3 spielbaren Minispiele &amp; Steuerung</h3>
+          <ul>
+            <li><strong>Turbo Coast '86 (OutRun-Racer):</strong> Pseudo-3D-Synthwave-Küstenrennen mit Sonnenuntergang, Kurven, Gegenverkehr, Checkpoints (+14 s) und Turbo-Boost (<kbd>A</kbd>/<kbd>D</kbd> Lenken, <kbd>W</kbd> Gas, <kbd>Leertaste</kbd> Turbo).</li>
+            <li><strong>Palm Breaker (Neon-Breakout):</strong> Mehrfarbige Steinwände, Kombo-Multiplikator, steigende Level und 3 Power-Ups (<em>W</em> Breiter Schläger, <em>M</em> Multiball, <em>S</em> Langsam-Modus).</li>
+            <li><strong>Galactic Invaders '86 (Space-Shooter):</strong> Marschierende Pixel-Alien-Wellen, zerstörbare Neon-Bunker und Bonus-UFO (<kbd>A</kbd>/<kbd>D</kbd> Bewegen, <kbd>Leertaste</kbd> Feuern).</li>
+            <li><strong>Wirtschaft &amp; Bedienung:</strong> Start per <kbd>F</kbd> am Automaten (<strong>$5 Einwurf</strong>; bei weniger als $5 kostenloser Trainingsmodus ohne Preisgeld). Am Desktop zoomt die Kamera weich vor den CRT-Bildschirm (<kbd>Esc</kbd>/<kbd>F</kbd> zum Beenden); in <strong>Quest 3 VR</strong> steuerst du direkt vor dem Automaten per linkem Thumbstick &amp; rechtem Trigger.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. Strand, Promenade, Surf & Wildlife -->
     <section class="section" id="strand">
       <div class="section-header">
         <h2>Strandpromenade, Palm Beach, Surf-Verleih &amp; Wildlife</h2>

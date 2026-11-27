@@ -6,6 +6,8 @@ export interface InputControllerHooks {
   isDriving: () => boolean;
   isSeated: () => boolean;
   isDevPanelOpen: () => boolean;
+  isArcadePlaying?: () => boolean;
+  onExitArcade?: () => void;
   getSafeSpaceMode: () => SafeSpaceMode;
   onPointerLockChange: (locked: boolean) => void;
   onBeforeUnload: () => void;
@@ -167,6 +169,12 @@ export class InputController {
     if (e.altKey && e.code === 'KeyD') {
       e.preventDefault();
       this.hooks.onToggleDevPanel();
+      return;
+    }
+
+    if (e.code === 'Escape' && this.hooks.isArcadePlaying?.()) {
+      e.preventDefault();
+      this.hooks.onExitArcade?.();
       return;
     }
 

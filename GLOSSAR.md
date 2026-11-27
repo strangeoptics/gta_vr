@@ -37,7 +37,7 @@ Jeder Block ist **`96 m × 96 m`** groß (`BLOCK_SIZE = 96`), umgeben von `5 m` 
 | :--- | :--- | :--- | :--- |
 | **Block NW — Sunset Plaza** | `col: 0, row: 0` | Nordwest (`-58, -58`) | Art-Deco-Gebäude, Neon-Schilder *SUNSET PLAZA* & *NEON BAY* |
 | **Block NE — Hotel Palmera** | `col: 1, row: 0` | Nordost (`+58, -58`) | Direkt am Ocean Drive; enthält das **HEDERA Hero-Hotel** an der SO-Ecke |
-| **Block SW — Coral Suites** | `col: 0, row: 1` | Südwest (`-58, +58`) | Art-Deco-Gebäude, Neon-Schild *CORAL SUITES* |
+| **Block SW — Coral Suites** | `col: 0, row: 1` | Südwest (`-58, +58`) | Art-Deco-Gebäude (*CORAL SUITES*), **PCPD-Polizeiwache** (NO-Ecke) & begehbare Neon-Arcade **Pixel Palace '86** (SO-Ecke) |
 | **Block SE — Ocean Club** | `col: 1, row: 1` | Südost (`+58, +58`) | Direkt am Ocean Drive; **Ladenzeile (Storefront-Block)** an der NO-Ecke (*Bazooka Imbiss*, *Smoke on the Water*, *24/7 Kiosk*) + *MIAMI STAR* |
 
 - **Reservierter Block (`reserved: true`):** Hält einen Block frei (nur Gehweg-Platte), um dort später ein eigenes Hero-Gebäude oder einen begehbaren Innenraum einzubauen.

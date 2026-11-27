@@ -451,6 +451,27 @@ export class GameplayEvents {
           });
         },
         hasHotelRoomKey: () => session.hasHotelRoomKey,
+      },
+      {
+        onSpendCoin: (amount: number) => {
+          if (session.money < amount) {
+            return false;
+          }
+          session.money -= amount;
+          persistCurrentPlayer(false);
+          menus.refreshProfiles();
+          return true;
+        },
+        onEarnPrize: (amount: number) => {
+          session.money += amount;
+          persistCurrentPlayer(false);
+          menus.refreshProfiles();
+          audio.playCashRegister();
+        },
+        onNotice: (message: string) => {
+          showToast(message);
+        },
+        getPlayerName: () => session.profileStore.getActiveProfile().name,
       }
     );
   }
