@@ -74,6 +74,14 @@ function createProductLabelTexture(
   });
 }
 
+function getProductHalfHeight(shape: ProductSpec['shape']): number {
+  if (shape === 'can') return 0.063;
+  if (shape === 'cup') return 0.075;
+  if (shape === 'donut') return 0.02;
+  if (shape === 'pack') return 0.015;
+  return 0.095; // snack bag
+}
+
 function buildProductMesh(spec: ProductSpec): THREE.Object3D {
   const tex = createProductLabelTexture(
     `sm247-prod-${spec.id}`,
@@ -89,11 +97,14 @@ function buildProductMesh(spec: ProductSpec): THREE.Object3D {
   });
   const chromeMat = getSolidMaterial(0xd1d5db, 0.28, 0.8);
 
+  // All product meshes are strictly bottom-grounded (local y = 0 is the resting base)
+  // so VrGrabSystem surface landing places them flush on counters, shelves & floors!
   if (spec.shape === 'can') {
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.125, 10), labelMat);
+    body.position.y = 0.0625;
     const topCap = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.036, 0.01, 10), chromeMat);
-    topCap.position.y = 0.066;
+    topCap.position.y = 0.1285;
     g.add(body, topCap);
     return g;
   }
@@ -101,13 +112,14 @@ function buildProductMesh(spec: ProductSpec): THREE.Object3D {
   if (spec.shape === 'cup') {
     const g = new THREE.Group();
     const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.034, 0.15, 10), labelMat);
+    cup.position.y = 0.075;
     const lid = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), chromeMat);
-    lid.position.y = 0.072;
+    lid.position.y = 0.147;
     const straw = new THREE.Mesh(
       new THREE.CylinderGeometry(0.004, 0.004, 0.09, 6),
       getSolidMaterial(0xf43f5e, 0.4, 0.05)
     );
-    straw.position.set(0.008, 0.125, 0);
+    straw.position.set(0.008, 0.2, 0);
     straw.rotation.z = -0.18;
     g.add(cup, lid, straw);
     return g;
@@ -120,22 +132,31 @@ function buildProductMesh(spec: ProductSpec): THREE.Object3D {
       getSolidMaterial(0xd99b52, 0.78)
     );
     dough.rotation.x = Math.PI * 0.5;
+    dough.position.y = 0.02;
     const glaze = new THREE.Mesh(
       new THREE.TorusGeometry(0.046, 0.016, 6, 12),
       getSolidMaterial(0xf472b6, 0.32)
     );
     glaze.rotation.x = Math.PI * 0.5;
-    glaze.position.y = 0.008;
+    glaze.position.y = 0.028;
     g.add(dough, glaze);
     return g;
   }
 
   if (spec.shape === 'pack') {
-    return new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.03, 0.055), labelMat);
+    const g = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.03, 0.055), labelMat);
+    box.position.y = 0.015;
+    g.add(box);
+    return g;
   }
 
   // Snack bag
-  return new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.19, 0.055), labelMat);
+  const g = new THREE.Group();
+  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.19, 0.055), labelMat);
+  bag.position.y = 0.095;
+  g.add(bag);
+  return g;
 }
 
 /**
@@ -209,7 +230,7 @@ export function buildSupermarketCheckoutInteractive(
       primaryCss: '#dc2626',
       accentCss: '#f8fafc',
       x: gondolaCenterX + 1.65,
-      y: shelfMidY + 0.068,
+      y: shelfMidY,
       z: gondolaNorthZ,
     },
     {
@@ -223,7 +244,7 @@ export function buildSupermarketCheckoutInteractive(
       primaryCss: '#16a34a',
       accentCss: '#bef264',
       x: gondolaCenterX + 1.18,
-      y: shelfMidY + 0.068,
+      y: shelfMidY,
       z: gondolaNorthZ,
     },
     {
@@ -237,7 +258,7 @@ export function buildSupermarketCheckoutInteractive(
       primaryCss: '#0891b2',
       accentCss: '#ec4899',
       x: gondolaCenterX + 2.84,
-      y: floorY + 1.15,
+      y: floorY + 1.08,
       z: zMid - 2.5 - 0.24,
     },
     {
@@ -251,7 +272,7 @@ export function buildSupermarketCheckoutInteractive(
       primaryCss: '#ea580c',
       accentCss: '#facc15',
       x: gondolaCenterX + 0.55,
-      y: shelfMidY + 0.095,
+      y: shelfMidY,
       z: gondolaNorthZ,
     },
     {
@@ -265,7 +286,7 @@ export function buildSupermarketCheckoutInteractive(
       primaryCss: '#2563eb',
       accentCss: '#fde047',
       x: gondolaCenterX - 0.05,
-      y: shelfMidY + 0.095,
+      y: shelfMidY,
       z: gondolaNorthZ,
     },
     {
@@ -279,7 +300,7 @@ export function buildSupermarketCheckoutInteractive(
       primaryCss: '#ec4899',
       accentCss: '#38bdf8',
       x: chkX - 0.85,
-      y: chkTopY + 0.045,
+      y: chkTopY,
       z: chkZ + 0.14,
     },
     {
@@ -293,7 +314,7 @@ export function buildSupermarketCheckoutInteractive(
       primaryCss: '#0ea5e9',
       accentCss: '#ef4444',
       x: chkX + 1.12,
-      y: chkTopY + 0.08,
+      y: chkTopY,
       z: chkZ + 0.22,
     },
     {
@@ -307,7 +328,7 @@ export function buildSupermarketCheckoutInteractive(
       primaryCss: '#f472b6',
       accentCss: '#fef08a',
       x: barX + 0.15,
-      y: barTopY + 0.03,
+      y: barTopY,
       z: barZ - 0.34,
     },
   ];
@@ -327,7 +348,7 @@ export function buildSupermarketCheckoutInteractive(
         label: spec.label,
         mesh,
         grabRadius: 0.17,
-        centerOffsetY: 0,
+        centerOffsetY: getProductHalfHeight(spec.shape),
         velocity: new THREE.Vector3(),
         angularVelocity: new THREE.Vector3(),
         bounciness: 0.26,

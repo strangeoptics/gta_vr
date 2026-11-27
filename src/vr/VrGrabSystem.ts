@@ -393,9 +393,32 @@ export class VrGrabSystem {
       targetYaw = avatarYaw;
     }
 
-    const groundY = world.getGroundHeight(this.targetHoldPosTmp.x, this.targetHoldPosTmp.z);
-    if (this.targetHoldPosTmp.y < groundY + 0.04) {
-      this.targetHoldPosTmp.y = groundY + 0.04;
+    let minHoldY = world.getGroundHeight(this.targetHoldPosTmp.x, this.targetHoldPosTmp.z) + 0.04;
+    const holdWalls = world.queryColliders(
+      this.targetHoldPosTmp.x - 0.14,
+      this.targetHoldPosTmp.x + 0.14,
+      this.targetHoldPosTmp.z - 0.14,
+      this.targetHoldPosTmp.z + 0.14,
+      this.wallScratch
+    );
+    for (let w = 0; w < holdWalls.length; w++) {
+      const b = holdWalls[w];
+      // Prevent holding a prop down inside a counter, table, or elevated floor slab
+      if (
+        b.maxY <= playerPos.y + 1.45 &&
+        this.targetHoldPosTmp.x + 0.08 > b.minX &&
+        this.targetHoldPosTmp.x - 0.08 < b.maxX &&
+        this.targetHoldPosTmp.z + 0.08 > b.minZ &&
+        this.targetHoldPosTmp.z - 0.08 < b.maxZ
+      ) {
+        const surfY = b.maxY + 0.02;
+        if (surfY > minHoldY) {
+          minHoldY = surfY;
+        }
+      }
+    }
+    if (this.targetHoldPosTmp.y < minHoldY) {
+      this.targetHoldPosTmp.y = minHoldY;
     }
 
     const follow = Math.min(1, dt * 16);
@@ -525,9 +548,11 @@ export class VrGrabSystem {
       );
       for (let w = 0; w < walls.length; w++) {
         const b = walls[w];
-        // 1. Top-surface support check: prop was at or above b.maxY -> rest/bounce on top of counter/floor slab!
+        // 1. Top-surface support check: prop was at, above, or slightly dipped into a counter/table/floor top
+        //    (generous 0.36m catch tolerance for gently placing items on counters in VR & Desktop!)
+        const topTolerance = p.velocity.y <= 0.5 && Math.hypot(p.velocity.x, p.velocity.z) < 2.2 ? 0.36 : 0.22;
         if (
-          b.maxY <= prevY + 0.14 &&
+          b.maxY <= prevY + topTolerance &&
           p.mesh.position.x + supportR > b.minX &&
           p.mesh.position.x - supportR < b.maxX &&
           p.mesh.position.z + supportR > b.minZ &&
