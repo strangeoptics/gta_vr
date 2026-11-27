@@ -532,17 +532,25 @@ export function buildSupermarketCheckout(
   const chkX = frontX - 3.6;
   const chkZ = z0 + 2.25;
 
-  // Main checkout counter body + chrome kickplate + white laminate top
+  // Main checkout counter body + chrome kickplate + white laminate top (solid collider so dropped items rest flush!)
   kit.placeBoxOn(3.9, 1.0, 0.96, chkX, floorY, chkZ, counterGreenMat, { collidePlayer: true, tag: 'kiosk-checkout' });
   kit.placeBoxOn(3.92, 0.12, 0.98, chkX, floorY, chkZ, mats.chrome, { castShadow: false });
-  kit.placeBoxOn(4.02, 0.06, 1.06, chkX, floorY + 1.0, chkZ, mats.whiteTrim, { castShadow: false });
+  kit.placeBoxOn(4.02, 0.06, 1.06, chkX, floorY + 1.0, chkZ, mats.whiteTrim, {
+    castShadow: false,
+    collidePlayer: true,
+    tag: 'kiosk-checkout-top',
+  });
 
   // Return side wing (L-extension towards north wall on west end of counter)
   kit.placeBoxOn(0.76, 1.0, 1.35, chkX - 1.58, floorY, chkZ - 1.12, counterGreenMat, {
     collidePlayer: true,
     tag: 'kiosk-checkout-wing',
   });
-  kit.placeBoxOn(0.82, 0.06, 1.42, chkX - 1.58, floorY + 1.0, chkZ - 1.12, mats.whiteTrim, { castShadow: false });
+  kit.placeBoxOn(0.82, 0.06, 1.42, chkX - 1.58, floorY + 1.0, chkZ - 1.12, mats.whiteTrim, {
+    castShadow: false,
+    collidePlayer: true,
+    tag: 'kiosk-checkout-wing-top',
+  });
 
   const chkTopY = floorY + 1.06;
 

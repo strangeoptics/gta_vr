@@ -15,7 +15,7 @@ import {
 } from '../georgian/GeorgianTextures';
 import { createBackroomsEntity } from './BackroomsEntity';
 
-export type BackroomsAmbientSoundKind = 'footsteps' | 'movement' | 'retreat';
+export type BackroomsAmbientSoundKind = 'footsteps' | 'movement' | 'retreat' | 'shriek';
 
 export interface BackroomsWorldConfig {
   /** Exact world X of the Georgian 2nd-floor N-S corridor center (79.5) */
@@ -544,8 +544,17 @@ export function buildBackroomsWorld(
     halfGrid,
     gridN,
     isCarved,
+    onPeekSound: (x, y, z) => {
+      onAmbientSound?.('movement', x, y, z, 1.05);
+    },
     onRetreatSound: (x, y, z) => {
-      onAmbientSound?.('retreat', x, y, z, 1.0);
+      onAmbientSound?.('retreat', x, y, z, 1.15);
+    },
+    onChaseRoar: (x, y, z) => {
+      onAmbientSound?.('shriek', x, y, z, 1.35);
+    },
+    onChaseStep: (x, y, z) => {
+      onAmbientSound?.('footsteps', x, y, z, 1.2);
     },
   });
   root.add(entity.group);
@@ -579,8 +588,10 @@ export function buildBackroomsWorld(
       }
     }
 
-    const kind: BackroomsAmbientSoundKind = nextAmbientRand() < 0.62 ? 'footsteps' : 'movement';
-    const gainScale = 0.72 + nextAmbientRand() * 0.35;
+    const roll = nextAmbientRand();
+    const kind: BackroomsAmbientSoundKind =
+      roll < 0.5 ? 'footsteps' : roll < 0.8 ? 'movement' : 'shriek';
+    const gainScale = kind === 'shriek' ? 0.65 + nextAmbientRand() * 0.25 : 0.72 + nextAmbientRand() * 0.35;
     onAmbientSound(kind, chosenX, floorY + 0.55, chosenZ, gainScale);
   };
 

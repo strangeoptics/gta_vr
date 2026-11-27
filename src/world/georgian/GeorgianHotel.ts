@@ -294,7 +294,8 @@ export function buildGeorgianHotel(
 
   const kit = new WorldBuilder(ctx, 'TheGeorgianHotel');
   const lobbyIntKit = new WorldBuilder(ctx, 'TheGeorgianHotel:LobbyInterior', kit.group);
-  const floor2IntKit = new WorldBuilder(ctx, 'TheGeorgianHotel:Floor2Interior', kit.group);
+  // Direct child of scene (like Club Eclipse interior) so enclosed 2. Stock corridor can occlude the entire city!
+  const floor2IntKit = new WorldBuilder(ctx, 'TheGeorgianHotel:Floor2Interior', ctx.scene);
   const shared = getSharedMaterials();
   const rand = createSeededRandom(193386);
 

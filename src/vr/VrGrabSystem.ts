@@ -503,6 +503,7 @@ export class VrGrabSystem {
       const p = grabbables[i];
       if (p.held || p.sleeping || !p.mesh.visible) continue;
 
+      const prevY = p.mesh.position.y;
       p.velocity.y += GRAVITY * dt;
       p.mesh.position.addScaledVector(p.velocity, dt);
 
@@ -511,8 +512,10 @@ export class VrGrabSystem {
       p.mesh.rotation.y += p.angularVelocity.y * dt;
       p.mesh.rotation.z += p.angularVelocity.z * dt;
 
-      // Bounce off static walls & buildings
+      // Resolve top-surface landing (counters, tables, elevated interior floor slabs) & side wall bounces
       const r = Math.min(0.45, p.grabRadius * 0.75);
+      const supportR = Math.min(0.14, r * 0.55);
+      let supportY = world.getGroundHeight(p.mesh.position.x, p.mesh.position.z);
       const walls = world.queryColliders(
         p.mesh.position.x - r - 0.2,
         p.mesh.position.x + r + 0.2,
@@ -522,6 +525,20 @@ export class VrGrabSystem {
       );
       for (let w = 0; w < walls.length; w++) {
         const b = walls[w];
+        // 1. Top-surface support check: prop was at or above b.maxY -> rest/bounce on top of counter/floor slab!
+        if (
+          b.maxY <= prevY + 0.14 &&
+          p.mesh.position.x + supportR > b.minX &&
+          p.mesh.position.x - supportR < b.maxX &&
+          p.mesh.position.z + supportR > b.minZ &&
+          p.mesh.position.z - supportR < b.maxZ
+        ) {
+          if (b.maxY > supportY) {
+            supportY = b.maxY;
+          }
+          continue;
+        }
+        // 2. Side wall collision check
         if (b.maxY <= p.mesh.position.y + 0.05 || b.minY >= p.mesh.position.y + p.centerOffsetY * 2 + 0.2) {
           continue;
         }
@@ -560,9 +577,8 @@ export class VrGrabSystem {
         }
       }
 
-      const groundY = world.getGroundHeight(p.mesh.position.x, p.mesh.position.z);
-      if (p.mesh.position.y <= groundY) {
-        p.mesh.position.y = groundY;
+      if (p.mesh.position.y <= supportY) {
+        p.mesh.position.y = supportY;
         const bounce = p.bounciness ?? 0.34;
         const verticalSpeed = Math.abs(p.velocity.y);
         if (verticalSpeed > 1.05) {

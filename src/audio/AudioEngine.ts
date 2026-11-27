@@ -97,6 +97,7 @@ export class AudioEngine {
   private wasInBackrooms = false;
   private lastPlayerX = 0;
   private lastPlayerZ = 0;
+  private backroomsDistortionCurve: Float32Array<ArrayBuffer> | null = null;
 
   // Club Eclipse zone-occluded 126 BPM electronic music + crowd ambience bus
   private clubMusicFilter: BiquadFilterNode | null = null;
@@ -186,14 +187,30 @@ export class AudioEngine {
     return this.musicEnabled;
   }
 
+  private getBackroomsDistortionCurve(): Float32Array<ArrayBuffer> {
+    if (!this.backroomsDistortionCurve) {
+      const n = 512;
+      const curve = new Float32Array(new ArrayBuffer(n * 4));
+      for (let i = 0; i < n; i++) {
+        const x = (i * 2) / (n - 1) - 1;
+        // Asymmetric hard-clip + harsh harmonic fold for mechanical VHS-distorted screech/roar
+        const driven = x * 18.0;
+        curve[i] = Math.tanh(driven + 0.35 * Math.sin(driven * 1.7));
+      }
+      this.backroomsDistortionCurve = curve;
+    }
+    return this.backroomsDistortionCurve;
+  }
+
   /**
-   * Procedural 3D HRTF Backrooms Level 0 ambient cues:
-   * - 'footsteps': quiet muffled steps on damp commercial carpet in an adjacent hallway
-   * - 'movement': subtle distant wall-scrape / dry rustle / hollow shuffle
-   * - 'retreat': quick hushed 3-step skitter when the corner entity darts out of sight
+   * Procedural 3D HRTF Backrooms Level 0 ambient & creature cues:
+   * - 'footsteps': heavy muffled steps on damp commercial carpet in an adjacent hallway
+   * - 'movement': distinct distant wall-scrape / dry rustle / hollow floor creak
+   * - 'retreat': heavy deliberate 3-step lumbering retreat behind a wall corner
+   * - 'shriek': loud, distorted, mechanical-sounding Bacteria screech & roar (during chase or distant echo)
    */
   public playBackroomsAmbientCue(
-    kind: 'footsteps' | 'movement' | 'retreat',
+    kind: 'footsteps' | 'movement' | 'retreat' | 'shriek',
     x: number,
     y: number,
     z: number,
@@ -204,100 +221,212 @@ export class AudioEngine {
     this.spatialRig?.setBackroomsCuePosition(x, y, z);
 
     const dist = Math.hypot(x - this.lastPlayerX, z - this.lastPlayerZ);
-    const distAtten = Math.max(0.24, Math.min(1.0, 1.0 - (dist - 7.0) / 24.0));
-    const amp = distAtten * Math.max(0.2, Math.min(1.3, gainScale));
+    const distAtten = Math.max(0.42, Math.min(1.0, 1.0 - (dist - 6.0) / 28.0));
+    const amp = distAtten * Math.max(0.35, Math.min(1.4, gainScale));
     const dest = this.spatialRig?.backroomsPanner ?? this.masterGain;
 
+    if (kind === 'shriek') {
+      const ctx = this.ctx;
+      const dur = 1.45 + Math.random() * 0.55;
+      const t0 = now + 0.015;
+
+      // Dedicated distortion & formant-filter bus for blown-out mechanical roar + screech
+      const shaper = ctx.createWaveShaper();
+      shaper.curve = this.getBackroomsDistortionCurve();
+      shaper.oversample = '2x';
+
+      const outFilter = ctx.createBiquadFilter();
+      outFilter.type = 'bandpass';
+      outFilter.frequency.setValueAtTime(1950 + Math.random() * 550, t0);
+      outFilter.frequency.exponentialRampToValueAtTime(1080 + Math.random() * 260, t0 + dur);
+      outFilter.Q.value = 0.65;
+
+      const busGain = ctx.createGain();
+      busGain.gain.setValueAtTime(0.001, t0);
+      busGain.gain.linearRampToValueAtTime(0.56 * amp, t0 + 0.05);
+      busGain.gain.setValueAtTime(0.52 * amp, t0 + dur * 0.62);
+      busGain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+
+      shaper.connect(outFilter);
+      outFilter.connect(busGain);
+      busGain.connect(dest);
+
+      // 1. High-pitched mechanical FM-modulated screech (carrier sweeping up into piercing 2.3..3.1 kHz!)
+      const screechOsc = ctx.createOscillator();
+      screechOsc.type = 'sawtooth';
+      const baseScreech = 1220 + Math.random() * 380;
+      screechOsc.frequency.setValueAtTime(baseScreech, t0);
+      screechOsc.frequency.exponentialRampToValueAtTime(baseScreech * 1.92, t0 + dur * 0.26);
+      screechOsc.frequency.exponentialRampToValueAtTime(baseScreech * 0.82, t0 + dur);
+
+      const fmLfo = ctx.createOscillator();
+      fmLfo.type = 'square';
+      fmLfo.frequency.setValueAtTime(58 + Math.random() * 32, t0);
+      fmLfo.frequency.linearRampToValueAtTime(34 + Math.random() * 20, t0 + dur);
+      const fmDepth = ctx.createGain();
+      fmDepth.gain.setValueAtTime(420 + Math.random() * 200, t0);
+      fmLfo.connect(fmDepth);
+      fmDepth.connect(screechOsc.frequency);
+
+      const screechGain = ctx.createGain();
+      screechGain.gain.value = 0.62;
+      screechOsc.connect(screechGain);
+      screechGain.connect(shaper);
+      screechOsc.start(t0);
+      fmLfo.start(t0);
+      screechOsc.stop(t0 + dur + 0.04);
+      fmLfo.stop(t0 + dur + 0.04);
+
+      // 1b. Piercing ultra-high metallic scream harmonic (2.1..3.5 kHz) for chilling mechanical shriek
+      const highScreamOsc = ctx.createOscillator();
+      highScreamOsc.type = 'triangle';
+      const highStart = 2050 + Math.random() * 480;
+      highScreamOsc.frequency.setValueAtTime(highStart, t0);
+      highScreamOsc.frequency.exponentialRampToValueAtTime(highStart * 1.48, t0 + dur * 0.22);
+      highScreamOsc.frequency.exponentialRampToValueAtTime(highStart * 0.78, t0 + dur);
+      const highScreamGain = ctx.createGain();
+      highScreamGain.gain.value = 0.48;
+      highScreamOsc.connect(highScreamGain);
+      highScreamGain.connect(shaper);
+      highScreamOsc.start(t0);
+      highScreamOsc.stop(t0 + dur + 0.04);
+
+      // 2. Dissonant guttural roar pair (tritone interval driven hard into distortion)
+      for (const ratio of [1.0, 1.414]) {
+        const roarOsc = ctx.createOscillator();
+        roarOsc.type = 'sawtooth';
+        const fStart = (145 + Math.random() * 32) * ratio;
+        roarOsc.frequency.setValueAtTime(fStart, t0);
+        roarOsc.frequency.exponentialRampToValueAtTime(fStart * 1.42, t0 + dur * 0.22);
+        roarOsc.frequency.exponentialRampToValueAtTime(fStart * 0.68, t0 + dur);
+        const rGain = ctx.createGain();
+        rGain.gain.value = ratio === 1.0 ? 0.5 : 0.36;
+        roarOsc.connect(rGain);
+        rGain.connect(shaper);
+        roarOsc.start(t0);
+        roarOsc.stop(t0 + dur + 0.04);
+      }
+
+      // 3. Harsh high-pitched metallic tearing static into the same distortion bus
+      this.playNoiseBurst({
+        startTime: t0,
+        duration: dur * 0.92,
+        attack: 0.035,
+        peakGain: 0.56,
+        randomOffset: true,
+        dest: shaper,
+        filter: {
+          type: 'bandpass',
+          freq: 2900 + Math.random() * 700,
+          endFreq: 1350,
+          q: 2.2,
+        },
+      });
+      return;
+    }
+
     if (kind === 'footsteps') {
-      const steps = 3 + Math.floor(Math.random() * 3); // 3..5 muffled steps
+      const steps = 3 + Math.floor(Math.random() * 3); // 3..5 heavy muffled steps on damp carpet
       let t = now + 0.02;
       for (let i = 0; i < steps; i++) {
         // Gentle rise-and-fall arc so steps feel like something passing an adjacent corridor
         const arc = Math.sin(((i + 0.5) / steps) * Math.PI);
-        const stepAmp = amp * (0.6 + arc * 0.55);
-        const pitch = 92 + Math.random() * 30;
+        const stepAmp = amp * (0.68 + arc * 0.45);
+        const pitch = 78 + Math.random() * 24;
+        // Heavy low heel thump
         this.playTone({
           type: 'sine',
           freq: pitch,
-          endFreq: pitch * 0.52,
+          endFreq: pitch * 0.48,
           startTime: t,
-          attack: 0.012,
-          peakGain: 0.11 * stepAmp,
-          duration: 0.11,
+          attack: 0.01,
+          peakGain: 0.34 * stepAmp,
+          duration: 0.14,
           dest,
-          filter: { type: 'lowpass', freq: 240 },
+          filter: { type: 'lowpass', freq: 260 },
         });
+        // Audible mid-band carpet scuff / weight shift (cuts cleanly above the 60/120Hz hum)
         this.playNoiseBurst({
-          startTime: t + 0.008,
-          duration: 0.095,
-          attack: 0.014,
-          peakGain: 0.052 * stepAmp,
+          startTime: t + 0.006,
+          duration: 0.12,
+          attack: 0.012,
+          peakGain: 0.24 * stepAmp,
           randomOffset: true,
           dest,
-          filter: { type: 'bandpass', freq: 420 + Math.random() * 190, q: 1.7 },
+          filter: { type: 'bandpass', freq: 880 + Math.random() * 320, endFreq: 460, q: 1.2 },
         });
-        t += 0.4 + Math.random() * 0.17;
+        // Subtle crisp heel-grit transient for clear 3D HRTF directional localization
+        this.playNoiseBurst({
+          startTime: t,
+          duration: 0.048,
+          attack: 0.005,
+          peakGain: 0.1 * stepAmp,
+          randomOffset: true,
+          dest,
+          filter: { type: 'highpass', freq: 1450 },
+        });
+        t += 0.52 + Math.random() * 0.22;
       }
       return;
     }
 
     if (kind === 'retreat') {
-      // Quick, hushed, receding 3-step skitter behind the wall corner
-      const offsets = [0.01, 0.13, 0.25];
-      const decay = [1.0, 0.68, 0.4];
+      // Heavy, deliberate 3-step lumbering retreat behind the wall corner (~1.0s)
+      const offsets = [0.02, 0.32, 0.64];
+      const decay = [1.0, 0.76, 0.52];
       for (let i = 0; i < offsets.length; i++) {
         const t = now + offsets[i];
         const stepAmp = amp * decay[i];
         this.playTone({
           type: 'sine',
-          freq: 118 + Math.random() * 24,
-          endFreq: 58,
+          freq: 84 + Math.random() * 20,
+          endFreq: 42,
           startTime: t,
-          attack: 0.008,
-          peakGain: 0.115 * stepAmp,
-          duration: 0.085,
+          attack: 0.012,
+          peakGain: 0.38 * stepAmp,
+          duration: 0.15,
           dest,
           filter: { type: 'lowpass', freq: 280 },
         });
         this.playNoiseBurst({
-          startTime: t,
-          duration: 0.08,
-          attack: 0.008,
-          peakGain: 0.068 * stepAmp,
+          startTime: t + 0.005,
+          duration: 0.15,
+          attack: 0.012,
+          peakGain: 0.26 * stepAmp,
           randomOffset: true,
           dest,
-          filter: { type: 'bandpass', freq: 560 + Math.random() * 220, endFreq: 340, q: 1.5 },
+          filter: { type: 'bandpass', freq: 960 + Math.random() * 280, endFreq: 420, q: 1.3 },
         });
       }
       return;
     }
 
-    // 'movement': subtle dry rustle / wall-scrape / faint distant hollow shift
+    // 'movement': distinct distant wall-scrape / dry dragging rustle / hollow floor creak
     this.playNoiseBurst({
       startTime: now + 0.02,
-      duration: 0.52 + Math.random() * 0.28,
-      attack: 0.12,
-      peakGain: 0.048 * amp,
+      duration: 0.58 + Math.random() * 0.32,
+      attack: 0.1,
+      peakGain: 0.2 * amp,
       randomOffset: true,
       dest,
       filter: {
         type: 'bandpass',
-        freq: 640 + Math.random() * 260,
-        endFreq: 360 + Math.random() * 120,
-        q: 2.1,
+        freq: 1120 + Math.random() * 340,
+        endFreq: 520 + Math.random() * 140,
+        q: 1.6,
       },
     });
-    if (Math.random() < 0.55) {
+    if (Math.random() < 0.65) {
       this.playTone({
-        type: 'triangle',
-        freq: 138 + Math.random() * 34,
-        endFreq: 98 + Math.random() * 22,
+        type: 'sawtooth',
+        freq: 185 + Math.random() * 40,
+        endFreq: 122 + Math.random() * 24,
         startTime: now + 0.08,
-        attack: 0.09,
-        peakGain: 0.032 * amp,
-        duration: 0.42,
+        attack: 0.08,
+        peakGain: 0.14 * amp,
+        duration: 0.48,
         dest,
-        filter: { type: 'lowpass', freq: 300 },
+        filter: { type: 'bandpass', freq: 520, q: 2.2 },
       });
     }
   }
@@ -1707,7 +1836,7 @@ export class AudioEngine {
     }
 
     if (this.backroomsGain) {
-      this.backroomsGain.gain.setTargetAtTime(inBackrooms ? 0.44 : 0.0, now, 0.28);
+      this.backroomsGain.gain.setTargetAtTime(inBackrooms ? 0.3 : 0.0, now, 0.28);
     }
 
     if (this.prehistoricGain) {

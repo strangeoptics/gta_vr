@@ -408,7 +408,7 @@ export interface BlockConfig {
 
 export interface BackroomsHooks {
   onAmbientSound(
-    kind: 'footsteps' | 'movement' | 'retreat',
+    kind: 'footsteps' | 'movement' | 'retreat' | 'shriek',
     x: number,
     y: number,
     z: number,

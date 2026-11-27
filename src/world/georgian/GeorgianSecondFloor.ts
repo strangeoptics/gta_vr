@@ -357,8 +357,8 @@ export function buildGeorgianSecondFloor(
     roughness: 0.45,
   });
 
-  // 1. Walkable Floor Slab & Ceiling Slab (strictly inset inside exterior walls -> ZERO Z-fighting!)
-  kit.addInteriorSlab(
+  // 1. Walkable Floor Slab & Ceiling Slab (placed on `intKit` so 2. Stock stays watertight when exterior is occluded!)
+  intKit.addInteriorSlab(
     slabW,
     0.16,
     slabD,
@@ -369,7 +369,7 @@ export function buildGeorgianSecondFloor(
     true,
     'georgian-f2-floor'
   );
-  kit.addInteriorSlab(
+  intKit.addInteriorSlab(
     slabW,
     0.16,
     slabD,
@@ -473,6 +473,30 @@ export function buildGeorgianSecondFloor(
 
   // Switch builder to culled 2nd-floor interior group (outer walls & ocean windows stay on `extKit`!)
   kit = intKit;
+
+  // Interior wallpaper end-wall liners for North, South & West corridor ends so the 2. Stock corridor
+  // stays 100% visually watertight when reverse exterior occlusion hides the outdoor city!
+  kit.placeBoxOn(5.3, clearH - 0.18, 0.04, cx, floorY, minZ + wallT + 0.02, getWallpaperMat(5.3), {
+    castShadow: false,
+    receiveShadow: false,
+    tag: 'georgian-f2-north-liner',
+  });
+  const southLinerSpanX = cx + 2.65 - (backX + wallT + 0.02);
+  kit.placeBoxOn(
+    southLinerSpanX,
+    clearH - 0.18,
+    0.04,
+    backX + wallT + 0.02 + southLinerSpanX * 0.5,
+    floorY,
+    maxZ - wallT - 0.02,
+    getWallpaperMat(southLinerSpanX),
+    { castShadow: false, receiveShadow: false, tag: 'georgian-f2-south-liner' }
+  );
+  kit.placeBoxOn(0.04, clearH - 0.18, 5.2, backX + wallT + 0.02, floorY, maxZ - 2.6, getWallpaperMat(5.2), {
+    castShadow: false,
+    receiveShadow: false,
+    tag: 'georgian-f2-west-liner',
+  });
 
   // 3. Central North-South Liminal Corridor ("Flur", x ∈ [cx - 2.5, cx + 2.5], 5.0 m wide!)
   const corrHalfW = 2.5;

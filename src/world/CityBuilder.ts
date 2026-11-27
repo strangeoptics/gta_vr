@@ -421,13 +421,12 @@ function buildFixedLights(scene: THREE.Scene): SunShadowRig {
   return {
     setEra(era: TimeEra): void {
       if (era === 'backrooms') {
-        // Stable, calm Backrooms lighting: directional wall contrast + smooth overhead fill (zero grid-snap jumps!)
+        // Stable, calm Backrooms lighting: directional wall contrast + smooth overhead fill (zero shader recompile!)
         hemi.color.setHex(0xf2e6a2);
         hemi.groundColor.setHex(0x28220e);
         hemi.intensity = 0.64;
         sun.color.setHex(0xfff0b8);
         sun.intensity = 0.62;
-        sun.castShadow = false;
         rim.color.setHex(0xd4c474);
         rim.intensity = 0.28;
         for (let i = 0; i < accentLights.length; i++) {
@@ -1777,7 +1776,11 @@ export function buildWorld(
   const cityExteriorRoots: THREE.Object3D[] = [];
   for (let i = 0; i < cityEraRoot.children.length; i++) {
     const child = cityEraRoot.children[i];
-    if (child !== nightclub.exteriorGroup && child !== nightclub.interiorGroup) {
+    if (
+      child !== nightclub.exteriorGroup &&
+      child !== nightclub.interiorGroup &&
+      child !== georgianHotel?.floor2InteriorGroup
+    ) {
       cityExteriorRoots.push(child);
     }
   }
@@ -2263,7 +2266,7 @@ export function buildWorld(
         return;
       }
       if (currentEra === 'backrooms') {
-        setShadowPassPaused(false);
+        setShadowPassPaused(true);
         sunShadow.updateBackroomsLights(playerPos, georgianF2CeilY);
         backroomsWorld.update(elapsed, dt, playerPos, viewForward);
         return;
@@ -2312,9 +2315,10 @@ export function buildWorld(
         }
       }
 
-      // Evaluate interior & reverse-club portal culling + 2-tier District Detail-LOD + 3-tier NPC LOD
+      // Evaluate interior & reverse exterior occlusion (Club Eclipse OR enclosed Georgian 2. Stock corridor!)
       const clubOccludesExterior = nightclub.occludesCityExterior(playerPos);
-      portalCuller.update(playerPos, clubOccludesExterior);
+      const occludeExterior = clubOccludesExterior || inGeorgianF2;
+      portalCuller.update(playerPos, occludeExterior, inGeorgianF2 ? 'georgian-floor2' : 'club-interior');
       updateAllDetailLods(playerPos, vrModeEnabled);
       updateAllNpcLods(playerPos, vrModeEnabled);
       const exteriorHidden = portalCuller.isExteriorOccluded();
@@ -2327,9 +2331,11 @@ export function buildWorld(
         sunShadow.updateClubLights(nightclub.getDynamicLightHint(elapsed, playerPos));
       }
       if (exteriorHidden) {
-        // Inside windowless Club Eclipse: skip ocean shader, sun shadow tracking & outdoor districts!
-        nightclub.update(elapsed, dt, playerPos);
-        cashPickups.update(elapsed, playerPos);
+        // Inside windowless Club Eclipse or Georgian 2. Stock corridor: skip ocean shader, shadow pass & outdoor districts!
+        if (!inGeorgianF2) {
+          nightclub.update(elapsed, dt, playerPos);
+          cashPickups.update(elapsed, playerPos);
+        }
         return;
       }
 

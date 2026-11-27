@@ -8,7 +8,10 @@ export interface BackroomsEntityConfig {
   readonly halfGrid: number;
   readonly gridN: number;
   readonly isCarved: (ix: number, iz: number) => boolean;
+  readonly onPeekSound?: (x: number, y: number, z: number) => void;
   readonly onRetreatSound?: (x: number, y: number, z: number) => void;
+  readonly onChaseRoar?: (x: number, y: number, z: number) => void;
+  readonly onChaseStep?: (x: number, y: number, z: number) => void;
 }
 
 export interface BackroomsEntityHandle {
@@ -33,7 +36,7 @@ interface PeekSpot {
   readonly cornerZ: number;
 }
 
-type EntityState = 'idle' | 'peeking_in' | 'watching' | 'retreating';
+type EntityState = 'idle' | 'peeking_in' | 'watching' | 'chasing' | 'retreating';
 
 function addTubeSegment(
   parent: THREE.Object3D,
@@ -261,6 +264,12 @@ export function createBackroomsEntity(cfg: BackroomsEntityConfig): BackroomsEnti
   let activeLeanScale = 1.0;
   let activeLookRetreatDelay = 1.65;
   let activeMaxWatchTime = 6.2;
+  let chaseX = 0;
+  let chaseZ = 0;
+  let chaseDuration = 4.2;
+  let chaseStepTimer = 0;
+  let chaseRoarTimer = 0;
+  let chaseLostLosTimer = 0;
   let rngState = 1986091;
 
   const nextRand = (): number => {
@@ -449,6 +458,7 @@ export function createBackroomsEntity(cfg: BackroomsEntityConfig): BackroomsEnti
         peekProgress = 0;
         rig.root.visible = true;
         applyPose(spot, 0, elapsed, playerPos);
+        cfg.onPeekSound?.(spot.peekX, cfg.floorY + 1.1, spot.peekZ);
         return;
       }
 
@@ -487,16 +497,104 @@ export function createBackroomsEntity(cfg: BackroomsEntityConfig): BackroomsEnti
           }
         }
 
-        // Retreat once the player has stared long enough, approaches, walks around the corner, or after timeout
+        // Trigger chase (with loud mechanical shriek/roar) if player gets close or on ~40% of eye-contact sightings!
+        const shouldChase =
+          dist < 10.5 || (lookedAtTime >= activeLookRetreatDelay && nextRand() < 0.42);
+        if (shouldChase && isHiddenPoseOccluded(playerPos.x, playerPos.z, activeSpot)) {
+          state = 'chasing';
+          stateTimer = 0;
+          chaseX = rig.root.position.x;
+          chaseZ = rig.root.position.z;
+          chaseDuration = 3.8 + nextRand() * 1.8;
+          chaseStepTimer = 0.25;
+          chaseRoarTimer = 1.9 + nextRand() * 0.9;
+          chaseLostLosTimer = 0;
+          cfg.onChaseRoar?.(chaseX, cfg.floorY + 2.1, chaseZ);
+          return;
+        }
+
+        // Otherwise retreat heavily back behind the wall corner
         if (
           lookedAtTime >= activeLookRetreatDelay ||
-          dist < 10.0 ||
           !isHiddenPoseOccluded(playerPos.x, playerPos.z, activeSpot) ||
           stateTimer >= activeMaxWatchTime
         ) {
           state = 'retreating';
           stateTimer = 0;
           cfg.onRetreatSound?.(activeSpot.peekX, cfg.floorY + 1.2, activeSpot.peekZ);
+        }
+        return;
+      }
+
+      if (state === 'chasing') {
+        const dx = playerPos.x - chaseX;
+        const dz = playerPos.z - chaseZ;
+        const dist = Math.hypot(dx, dz);
+
+        // Lumber aggressively toward the player while staying strictly inside carved corridor cells
+        if (dist > 2.6) {
+          const speed = 3.35;
+          const stepX = (dx / dist) * speed * dt;
+          const stepZ = (dz / dist) * speed * dt;
+          const candX = chaseX + stepX;
+          const candZ = chaseZ + stepZ;
+          const ixX = Math.round((candX - cfg.anchorX) / cfg.cell) + cfg.halfGrid;
+          const izCur = Math.round((chaseZ - cfg.anchorZ) / cfg.cell) + cfg.halfGrid;
+          if (cfg.isCarved(ixX, izCur)) {
+            chaseX = candX;
+          }
+          const ixCur = Math.round((chaseX - cfg.anchorX) / cfg.cell) + cfg.halfGrid;
+          const izZ = Math.round((candZ - cfg.anchorZ) / cfg.cell) + cfg.halfGrid;
+          if (cfg.isCarved(ixCur, izZ)) {
+            chaseZ = candZ;
+          }
+        }
+
+        // Heavy, erratic lumbering chase posture (hunched forward, thrashing head & reaching arms)
+        const stride = elapsed * 5.2;
+        const stepBob = -Math.abs(Math.sin(stride)) * 0.16;
+        rig.root.position.set(chaseX, cfg.floorY + stepBob, chaseZ);
+        rig.root.rotation.y = Math.atan2(dx, dz);
+        rig.bodyPivot.rotation.z = Math.sin(stride) * 0.14;
+        rig.torsoPivot.rotation.x = 0.24 + Math.sin(stride * 2.0) * 0.06;
+        rig.torsoPivot.rotation.z = -Math.sin(stride) * 0.1;
+        rig.headPivot.rotation.z = Math.sin(elapsed * 13.0) * 0.16;
+        rig.headPivot.rotation.x = -0.14 + Math.sin(elapsed * 9.5) * 0.08;
+        rig.headPivot.rotation.y = Math.sin(elapsed * 11.0) * 0.12;
+        rig.armLPivot.rotation.x = -0.62 + Math.sin(stride) * 0.45;
+        rig.armLPivot.rotation.z = 0.22;
+        rig.armRPivot.rotation.x = -0.62 - Math.sin(stride) * 0.45;
+        rig.armRPivot.rotation.z = -0.22;
+
+        chaseStepTimer -= dt;
+        if (chaseStepTimer <= 0) {
+          cfg.onChaseStep?.(chaseX, cfg.floorY + 0.4, chaseZ);
+          chaseStepTimer = 0.44 + nextRand() * 0.12;
+        }
+
+        chaseRoarTimer -= dt;
+        if (chaseRoarTimer <= 0) {
+          cfg.onChaseRoar?.(chaseX, cfg.floorY + 2.1, chaseZ);
+          chaseRoarTimer = 2.1 + nextRand() * 1.0;
+        }
+
+        const canSeePlayer = hasLineOfSight(playerPos.x, playerPos.z, chaseX, chaseZ);
+        if (!canSeePlayer) {
+          chaseLostLosTimer += dt;
+        } else {
+          chaseLostLosTimer = 0;
+        }
+
+        // Break off chase once player breaks line of sight behind a wall, or after chase timeout
+        if (chaseLostLosTimer >= 0.85 || stateTimer >= chaseDuration) {
+          // Only hide cleanly once out of line-of-sight, or fade out after extra grace time
+          if (!canSeePlayer || stateTimer >= chaseDuration + 1.2) {
+            rig.root.visible = false;
+            activeSpot = null;
+            state = 'idle';
+            stateTimer = 0;
+            cooldown = 18.0 + nextRand() * 12.0;
+          }
         }
         return;
       }
