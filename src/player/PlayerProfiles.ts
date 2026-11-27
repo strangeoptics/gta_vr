@@ -40,6 +40,8 @@ export interface PlayerSlotSave {
   ammo: Record<WeaponId, number>;
   money: number;
   health: number;
+  fitnessStamina: number;
+  fitnessStrength: number;
   hasHotelRoomKey: boolean;
   hasVillaKey: boolean;
   savedVillaVehicles: SavedVillaVehicle[];
@@ -92,6 +94,8 @@ function createFreshSlot(template: SlotTemplate, groundY: number): PlayerSlotSav
     ammo: createDefaultAmmoMap(),
     money: STARTING_MONEY,
     health: 100,
+    fitnessStamina: 0,
+    fitnessStrength: 0,
     hasHotelRoomKey: false,
     hasVillaKey: false,
     savedVillaVehicles: [],
@@ -183,6 +187,8 @@ function sanitizeSlot(
     ammo,
     money: Math.max(0, Math.floor(num(raw.money, STARTING_MONEY))),
     health: Math.max(10, Math.min(100, Math.floor(num(raw.health, 100)))),
+    fitnessStamina: Math.max(0, Math.min(100, num(raw.fitnessStamina, 0))),
+    fitnessStrength: Math.max(0, Math.min(100, num(raw.fitnessStrength, 0))),
     hasHotelRoomKey: typeof raw.hasHotelRoomKey === 'boolean' ? raw.hasHotelRoomKey : false,
     hasVillaKey: typeof raw.hasVillaKey === 'boolean' ? raw.hasVillaKey : false,
     savedVillaVehicles,
@@ -284,6 +290,8 @@ export class PlayerProfileStore {
       ammo: Record<WeaponId, number>;
       money: number;
       health: number;
+      fitnessStamina: number;
+      fitnessStrength: number;
       hasHotelRoomKey: boolean;
       hasVillaKey: boolean;
       savedVillaVehicles: SavedVillaVehicle[];
@@ -304,6 +312,8 @@ export class PlayerProfileStore {
     slot.ammo = { ...update.ammo };
     slot.money = Math.max(0, Math.floor(update.money));
     slot.health = Math.max(10, Math.min(100, Math.floor(update.health)));
+    slot.fitnessStamina = Math.max(0, Math.min(100, update.fitnessStamina));
+    slot.fitnessStrength = Math.max(0, Math.min(100, update.fitnessStrength));
     slot.hasHotelRoomKey = update.hasHotelRoomKey;
     slot.hasVillaKey = update.hasVillaKey;
     slot.savedVillaVehicles = update.savedVillaVehicles.map((v) => ({ ...v }));

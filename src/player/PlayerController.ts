@@ -63,6 +63,7 @@ export class PlayerController {
   private swimTime = 0;
   private drunkness = 0;
   private drunkTime = 0;
+  private fitnessStamina = 0;
   private currentCamDist = THIRD_PERSON_DISTANCE;
   private currentCamHeight = THIRD_PERSON_HEIGHT;
   private readonly seatExitPos = new THREE.Vector3();
@@ -84,6 +85,10 @@ export class PlayerController {
   private vrSmoothY = 0;
   private vrSmoothLocoYaw = 0;
   private vrStateInitialized = false;
+
+  public setFitnessStamina(value: number): void {
+    this.fitnessStamina = Math.max(0, Math.min(100, value));
+  }
 
   constructor(scene: THREE.Scene, startX: number, startY: number, startZ: number) {
     this.body = {
@@ -711,12 +716,14 @@ export class PlayerController {
       moveX += rightX * sway;
       moveZ += rightZ * sway;
     }
+    const sprintMul = 1 + (this.fitnessStamina / 100) * 0.25;
+    const jumpMul = 1 + (this.fitnessStamina / 100) * 0.1;
     const targetSpeed = isSwimming
       ? input.sprint
-        ? SWIM_SPRINT_SPEED
+        ? SWIM_SPRINT_SPEED * sprintMul
         : SWIM_SPEED
       : input.sprint
-        ? SPRINT_SPEED
+        ? SPRINT_SPEED * sprintMul
         : WALK_SPEED;
     const baseAccel = isSwimming ? 5.2 : this.body.grounded ? 14.0 : 5.5;
     const accel = this.drunkness > 0.02 ? baseAccel * (1 - this.drunkness * 0.58) : baseAccel;
@@ -741,7 +748,7 @@ export class PlayerController {
     }
 
     if (!isSwimming && input.jump && this.body.grounded) {
-      this.body.vy = JUMP_VELOCITY;
+      this.body.vy = JUMP_VELOCITY * jumpMul;
       this.body.grounded = false;
     }
 
@@ -917,12 +924,14 @@ export class PlayerController {
 
     const moveLen = Math.hypot(moveX, moveZ);
     const speedScale = analogMag > 1e-4 ? Math.min(1, analogMag) : 1;
+    const vrSprintMul = 1 + (this.fitnessStamina / 100) * 0.25;
+    const vrJumpMul = 1 + (this.fitnessStamina / 100) * 0.1;
     const baseSpeed = isSwimming
       ? input.sprint
-        ? SWIM_SPRINT_SPEED
+        ? SWIM_SPRINT_SPEED * vrSprintMul
         : SWIM_SPEED
       : input.sprint
-        ? SPRINT_SPEED
+        ? SPRINT_SPEED * vrSprintMul
         : WALK_SPEED;
     const targetSpeed = baseSpeed * speedScale;
     let targetVx = moveLen > 1e-4 ? (moveX / moveLen) * targetSpeed : 0;
@@ -931,15 +940,16 @@ export class PlayerController {
       targetVx += swimStrokeVelX;
       targetVz += swimStrokeVelZ;
       const comb = Math.hypot(targetVx, targetVz);
-      if (comb > SWIM_SPRINT_SPEED) {
-        const s = SWIM_SPRINT_SPEED / comb;
+      const maxSwim = SWIM_SPRINT_SPEED * vrSprintMul;
+      if (comb > maxSwim) {
+        const s = maxSwim / comb;
         targetVx *= s;
         targetVz *= s;
       }
     }
 
     if (!isSwimming && input.jump && this.body.grounded) {
-      this.body.vy = JUMP_VELOCITY;
+      this.body.vy = JUMP_VELOCITY * vrJumpMul;
       this.body.grounded = false;
     }
 

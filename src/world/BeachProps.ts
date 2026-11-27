@@ -19,6 +19,12 @@ import {
 import { getWoodTextures } from './Textures';
 import { WorldBuilder, registerDetailLodGroup } from './kit/BuildKit';
 import { getSolidMaterial } from './kit/MaterialLibrary';
+import {
+  GYM_CLEAR_MAX_X,
+  GYM_CLEAR_MAX_Z,
+  GYM_CLEAR_MIN_X,
+  GYM_CLEAR_MIN_Z,
+} from './gym/MuscleBeachLayout';
 
 export interface BeachPropsHandle {
   update(elapsed: number): void;
@@ -977,6 +983,14 @@ function buildDuneGrass(root: THREE.Group): void {
       }
     }
     if (Math.abs(z - PIER_Z) < PIER_HALF_WIDTH + 2.0) blocked = true;
+    if (
+      x >= GYM_CLEAR_MIN_X &&
+      x <= GYM_CLEAR_MAX_X &&
+      z >= GYM_CLEAR_MIN_Z &&
+      z <= GYM_CLEAR_MAX_Z
+    ) {
+      blocked = true;
+    }
     if (blocked) continue;
 
     bladePositions.push({

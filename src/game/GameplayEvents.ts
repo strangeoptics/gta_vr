@@ -472,6 +472,36 @@ export class GameplayEvents {
           showToast(message);
         },
         getPlayerName: () => session.profileStore.getActiveProfile().name,
+      },
+      {
+        getFitnessStrength: () => session.fitnessStrength,
+        getFitnessStamina: () => session.fitnessStamina,
+        onGainStrength: (delta: number) => {
+          const milestone = session.addFitnessStrength(delta);
+          persistCurrentPlayer(false);
+          if (milestone) {
+            audio.playSaveChime();
+            showToast(milestone);
+          }
+        },
+        onGainStamina: (delta: number) => {
+          const milestone = session.addFitnessStamina(delta);
+          player.setFitnessStamina(session.fitnessStamina);
+          persistCurrentPlayer(false);
+          if (milestone) {
+            audio.playSaveChime();
+            showToast(milestone);
+          }
+        },
+        onDrinkWater: () => {
+          session.health = Math.min(100, session.health + 25);
+          persistCurrentPlayer(false);
+          audio.playDrinkSip();
+          showToast(`💧 Kaltes Wasser getrunken (+25 HP · ♥ ${Math.round(session.health)})`);
+        },
+        onNotice: (message: string) => {
+          showToast(message);
+        },
       }
     );
   }

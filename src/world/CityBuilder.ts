@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildPoliceStation, type PoliceStationHandle } from './PoliceStation';
 import { buildArcadeHall, type ArcadeHallHandle } from './arcade/ArcadeHall';
+import { buildMuscleBeachGym, type MuscleBeachHandle } from './gym/MuscleBeachGym';
 import { buildPayNSprayGarage, type PayNSprayHandle } from './paynspray/PayNSprayGarage';
 import type {
   AABB,
@@ -1573,6 +1574,18 @@ export function buildWorld(
     });
   }
 
+  // Muscle Beach '86 Open-Air Gym along Palm Beach east of the Strandpromenade
+  const muscleBeachGym: MuscleBeachHandle = buildMuscleBeachGym({
+    scene,
+    colliders,
+    solidVehicleColliders,
+    worldMeshes,
+    interactables,
+    grabbables,
+    zoneVolumes,
+    gymHooks: config.gymHooks,
+  });
+
   // Ocean Drive Storefront Block (Block 1,1 NE corner: Bazooka Imbiss, Smoke on the Water, 24/7 Supermarket)
   let bazookaCooking: BazookaCookingService | null = null;
   let playerTent: PlayerTentHandle | null = null;
@@ -2098,6 +2111,7 @@ export function buildWorld(
     payNSpray,
     nightclub,
     arcade: arcadeHall,
+    gym: muscleBeachGym,
     bazookaCooking,
     hederaElevatorButtons: hederaHotel?.elevatorButtons ?? [],
     cliffVillaSafe: cliffCoast.wallSafe,

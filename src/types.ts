@@ -8,6 +8,7 @@ import type { PayNSprayHandle } from './world/paynspray/PayNSprayGarage';
 import type { NightclubHandle } from './world/nightclub/NightclubDistrict';
 import type { NightclubHooks } from './world/nightclub/NightclubMechanics';
 import type { ArcadeHallHandle } from './world/arcade/ArcadeHall';
+import type { MuscleBeachHandle } from './world/gym/MuscleBeachGym';
 import type { PlayerTentHandle } from './world/tent/PlayerTent';
 import type { ShopId } from './player/ShopCatalog';
 import type { WantedPhase } from './police/WantedSystem';
@@ -62,6 +63,15 @@ export interface ArcadeHooks {
   onStartArcadePlay?: (gameTitle: string) => void;
   onStopArcadePlay?: () => void;
   getPlayerName?: () => string;
+}
+
+export interface GymHooks {
+  getFitnessStrength: () => number;
+  getFitnessStamina: () => number;
+  onGainStrength: (delta: number, source: string) => void;
+  onGainStamina: (delta: number, source: string) => void;
+  onDrinkWater: () => void;
+  onNotice: (message: string) => void;
 }
 
 export interface CameraZoneVolume {
@@ -350,6 +360,7 @@ export interface World {
   readonly payNSpray: PayNSprayHandle | null;
   readonly nightclub?: NightclubHandle | null;
   readonly arcade?: ArcadeHallHandle | null;
+  readonly gym?: MuscleBeachHandle | null;
   readonly bazookaCooking: BazookaCookingService | null;
   readonly hederaElevatorButtons?: readonly PhysicalElevatorButton[];
   readonly cliffVillaSafe?: CliffVillaSafeHandle | null;
@@ -434,6 +445,7 @@ export interface CityBuildConfig {
   policeStationHooks?: PoliceStationHooks;
   nightclubHooks?: NightclubHooks;
   arcadeHooks?: ArcadeHooks;
+  gymHooks?: GymHooks;
   spaceElevatorHooks?: SpaceElevatorHooks;
   backroomsHooks?: BackroomsHooks;
 }

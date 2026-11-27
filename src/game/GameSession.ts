@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type {
   ArcadeHooks,
+  GymHooks,
   PoliceBannerState,
   PoliceStationHooks,
   SafeSpaceHooks,
@@ -53,6 +54,7 @@ export class WorldHookRouter {
   private policeStationImpl: PoliceStationHooks | null = null;
   private nightclubImpl: NightclubHooks | null = null;
   private arcadeImpl: ArcadeHooks | null = null;
+  private gymImpl: GymHooks | null = null;
 
   public readonly safeSpaceHooks: SafeSpaceHooks = {
     onOpenWardrobe: (ctx) => this.safeSpaceImpl?.onOpenWardrobe(ctx),
@@ -112,18 +114,29 @@ export class WorldHookRouter {
     getPlayerName: () => this.arcadeImpl?.getPlayerName?.() ?? 'YOU',
   };
 
+  public readonly gymHooks: GymHooks = {
+    getFitnessStrength: () => this.gymImpl?.getFitnessStrength() ?? 0,
+    getFitnessStamina: () => this.gymImpl?.getFitnessStamina() ?? 0,
+    onGainStrength: (delta, source) => this.gymImpl?.onGainStrength(delta, source),
+    onGainStamina: (delta, source) => this.gymImpl?.onGainStamina(delta, source),
+    onDrinkWater: () => this.gymImpl?.onDrinkWater(),
+    onNotice: (message) => this.gymImpl?.onNotice(message),
+  };
+
   public bind(
     safeSpace: SafeSpaceHooks,
     shop: ShopHooks,
     policeStation?: PoliceStationHooks,
     nightclub?: NightclubHooks,
-    arcade?: ArcadeHooks
+    arcade?: ArcadeHooks,
+    gym?: GymHooks
   ): void {
     this.safeSpaceImpl = safeSpace;
     this.shopImpl = shop;
     this.policeStationImpl = policeStation ?? null;
     this.nightclubImpl = nightclub ?? null;
     this.arcadeImpl = arcade ?? null;
+    this.gymImpl = gym ?? null;
   }
 }
 
@@ -159,6 +172,8 @@ export class GameSession {
   public health = 100;
   public hasHotelRoomKey = false;
   public hasVillaKey = false;
+  public fitnessStamina = 0;
+  public fitnessStrength = 0;
   public savedVillaVehicles: SavedVillaVehicle[] = [];
   public ownedWeapons: WeaponId[] = ['none'];
   public ammo: Record<WeaponId, number>;
@@ -189,6 +204,8 @@ export class GameSession {
     this.playTimeSec = profile.playTimeSec;
     this.money = profile.money;
     this.health = profile.health;
+    this.fitnessStamina = profile.fitnessStamina ?? 0;
+    this.fitnessStrength = profile.fitnessStrength ?? 0;
     this.hasHotelRoomKey = profile.hasHotelRoomKey;
     this.hasVillaKey = profile.hasVillaKey;
     this.savedVillaVehicles = profile.savedVillaVehicles.map((v) => ({ ...v }));
@@ -203,6 +220,40 @@ export class GameSession {
       yaw: profile.yaw,
       zoneName: profile.zoneName,
     };
+  }
+
+  public getMeleeDamageMultiplier(): number {
+    return 1 + (this.fitnessStrength / 100) * 0.8;
+  }
+
+  public addFitnessStrength(delta: number): string | null {
+    const prev = Math.floor(this.fitnessStrength);
+    this.fitnessStrength = Math.min(100, this.fitnessStrength + Math.max(0, delta));
+    const next = Math.floor(this.fitnessStrength);
+    for (const m of [25, 50, 75, 100]) {
+      if (prev < m && next >= m) {
+        const bonus = Math.round((m / 100) * 80);
+        return m === 100
+          ? `🏆 KRAFT 100 %! Nahkampfschaden dauerhaft +${bonus} % — Du bist Mr./Ms. Muscle Beach '86!`
+          : `💪 Kraft-Meilenstein ${m} % erreicht! Nahkampfschaden dauerhaft +${bonus} %.`;
+      }
+    }
+    return null;
+  }
+
+  public addFitnessStamina(delta: number): string | null {
+    const prev = Math.floor(this.fitnessStamina);
+    this.fitnessStamina = Math.min(100, this.fitnessStamina + Math.max(0, delta));
+    const next = Math.floor(this.fitnessStamina);
+    for (const m of [25, 50, 75, 100]) {
+      if (prev < m && next >= m) {
+        const bonus = Math.round((m / 100) * 25);
+        return m === 100
+          ? `🏆 AUSDAUER 100 %! Sprint- & Schwimm-Tempo dauerhaft +${bonus} %!`
+          : `🏃 Ausdauer-Meilenstein ${m} % erreicht! Sprint- & Schwimm-Tempo dauerhaft +${bonus} %.`;
+      }
+    }
+    return null;
   }
 
   public getEconomySnapshot(activeWeapon: WeaponId): EconomySnapshot {
@@ -250,6 +301,8 @@ export class GameSession {
         ammo: this.ammo,
         money: this.money,
         health: this.health,
+        fitnessStamina: this.fitnessStamina,
+        fitnessStrength: this.fitnessStrength,
         hasHotelRoomKey: this.hasHotelRoomKey,
         hasVillaKey: this.hasVillaKey,
         savedVillaVehicles: this.savedVillaVehicles,

@@ -7,6 +7,8 @@ Die gesamte 3D-Welt, Texturen, Shader, Musik und Soundeffekte entstehen **zu 100
 - **Direkt im Browser spielen (Desktop & Quest 3):** https://strangeoptics.github.io/gta_vr/
 - **Ausführliches Spielhandbuch & Weltatlas (HTML):** [docs/index.html](docs/index.html) *(online unter https://strangeoptics.github.io/gta_vr/docs/)*
 
+![PALM CITY '86 — Palm Beach & Ocean Drive](palm_beach_screen_shot_01.png)
+
 ---
 
 ## Spielwelt & Highlights
@@ -17,6 +19,8 @@ Die gesamte 3D-Welt, Texturen, Shader, Musik und Soundeffekte entstehen **zu 100
 - **New York Pet Shop:** Aquarien, Terrarien, Wellensittiche, Kapuzineraffe, versteckter Gremlin, Hund *Bello* & Katze *Mimi* (streichelbar, Tennisball-Apportieren).
 - **The Georgian Hotel:** 1933er Art-Deco-Hotel mit spielbarem 25-Tasten-Konzertflügel (Desktop & VR) und nahtlosem Übergang im 2. Stock in **The Backrooms**.
 - **Club Eclipse (Nachtclub):** 2 Etagen mit Mezzanin-VIP-Lounge, 3 umschaltbaren DJ-Musikstilen, Tanz-Minispiel, Flyer-/Türsteher-Jobs und kaufbarem Club ($1.500) für passives Safe-Einkommen.
+- **Pixel Palace '86 (Neon-Arcade):** Begehbare 80er-Spielhalle in Block SW mit 3 direkt am 3D-CRT-Automaten spielbaren Canvas-Minispielen (*Turbo Coast '86*, *Palm Breaker*, *Galactic Invaders '86*), Live-Highscore-Wandtafel (`localStorage`), Preisgeld & 8-Bit-WebAudio-SFX (Desktop & VR).
+- **Muscle Beach '86 (Freiluft-Gym):** Open-Air-Gym an der Strandpromenade mit physikalisch schwingendem Boxsack (echtes VR-Zuschlagen mit Haptik), Hantelbank und Klimmzugstange — trainiert dauerhaft gespeicherte Boni für Nahkampfschaden (+80 %) und Sprint-/Schwimm-Tempo (+25 %).
 - **Palm Harbor (Nord):** *Palm Bay Marina* & *Vice Frachthafen* mit 32-m-Leuchtturm, 2 Container-Portalkränen, 10 steuerbaren Schiffen (inkl. 44-m-Superyacht *MY Palm Royale* & 78-m-Frachter *MV Atlantic Star*) und **Vice Auto-Export** bei Hehler *Enzo*.
 - **Weitere Orte:** **Pay 'n' Spray** ($100 Reparatur, 12 80er-Lackierungen & Fahndung löschen), **Ruined Hotel**, **Palm Beach**, **Lifeguard-Turm 19**, **Palm Pier**, **Sunwave Surf-Verleih**, Fahrradständer und Küsten-/Stadt-Wildlife.
 

@@ -35,6 +35,8 @@ import { VrSupermarketCheckoutSystem } from './vr/VrSupermarketCheckoutSystem';
 import { VrBinocularsSystem } from './vr/VrBinocularsSystem';
 import { VrSwimSystem } from './vr/VrSwimSystem';
 import { VrZeroGPushOff } from './vr/VrZeroGPushOff';
+import { VrMuscleBeachSystem } from './vr/VrMuscleBeachSystem';
+import { PUNCHBAG_X, PUNCHBAG_Z } from './world/gym/MuscleBeachLayout';
 import { DEFAULT_SPAWN, type PlayerSlotSave } from './player/PlayerProfiles';
 import { GameSession, WorldHookRouter } from './game/GameSession';
 import { GameplayEvents } from './game/GameplayEvents';
@@ -119,6 +121,7 @@ function bootstrap(): () => void {
     policeStationHooks: hookRouter.policeStationHooks,
     nightclubHooks: hookRouter.nightclubHooks,
     arcadeHooks: hookRouter.arcadeHooks,
+    gymHooks: hookRouter.gymHooks,
     spaceElevatorHooks: {
       onLaunchToOrbit: () => spaceRideRef?.startRide('up'),
       onReturnToEarth: () => spaceRideRef?.startRide('down'),
@@ -296,6 +299,8 @@ function bootstrap(): () => void {
       player.avatar.setWeapon(profile.weaponId);
       player.teleport(profile.position.x, profile.position.y, profile.position.z, profile.yaw);
       player.pitch = profile.pitch;
+      player.setFitnessStamina(session.fitnessStamina);
+      world.gym?.controller.refreshFitnessBoard();
       tentWake?.cancel(vrRef ?? undefined);
       pendingFreshTentWake = profile.isFresh;
       player.update(0.016, inputController.state, world, camera);
@@ -543,6 +548,31 @@ function bootstrap(): () => void {
         } else {
           wanted.reportCrime('gunfire', player.position, fireZone);
         }
+      } else if (wDef.isMelee && world.getEra() === '1986') {
+        const meleeMul = session.getMeleeDamageMultiplier();
+        const meleeDmg = Math.round(wDef.damage * meleeMul);
+        const bagDist = Math.hypot(player.position.x - PUNCHBAG_X, player.position.z - PUNCHBAG_Z);
+        if (bagDist <= 2.35 && world.gym) {
+          const dx = (PUNCHBAG_X - player.position.x) / Math.max(0.1, bagDist);
+          const dz = (PUNCHBAG_Z - player.position.z) / Math.max(0.1, bagDist);
+          world.gym.controller.applyPunchBagHit(dx, dz, 0.9 * meleeMul);
+        }
+        const shotDist = Math.min(2.6, weaponCombat.getLastShotRay(shotOriginTmp, shotDirTmp));
+        const hitRes = police.handlePlayerShot(shotOriginTmp, shotDirTmp, shotDist, meleeDmg);
+        if (hitRes.killed) {
+          wanted.reportCrime(
+            'kill_police',
+            player.position,
+            world.getZoneName(player.position.x, player.position.y, player.position.z)
+          );
+          showToast('🚨 PCPD-Beamter im Nahkampf ausgeschaltet!');
+        } else if (hitRes.hit) {
+          wanted.reportCrime(
+            'assault_police',
+            player.position,
+            world.getZoneName(player.position.x, player.position.y, player.position.z)
+          );
+        }
       }
     } else if (result === 'empty') {
       audio.playEmptyClick();
@@ -555,10 +585,17 @@ function bootstrap(): () => void {
     isDriving: () => vehicles.isDriving() || vessels.isPiloting(),
     isSeated: () => player.isSeated(),
     isDevPanelOpen: () => menus.isDevPanelOpen(),
-    isArcadePlaying: () => world.arcade?.controller.isPlaying() ?? false,
+    isArcadePlaying: () =>
+      (world.arcade?.controller.isPlaying() ?? false) ||
+      (world.gym?.controller.isWorkingOut() ?? false),
     onExitArcade: () => {
-      world.arcade?.controller.stopPlaying();
-      player.avatar.setVisible(true);
+      if (world.arcade?.controller.isPlaying()) {
+        world.arcade.controller.stopPlaying();
+        player.avatar.setVisible(true);
+      }
+      if (world.gym?.controller.isWorkingOut()) {
+        world.gym.controller.stopWorkout();
+      }
       audio.playUiClick();
     },
     getSafeSpaceMode: () => menus.getSafeSpaceMode(),
@@ -1019,6 +1056,9 @@ function bootstrap(): () => void {
   window.addEventListener('resize', onWindowResize);
 
   // Position camera for nice initial vista behind the start overlay
+  player.setFitnessStamina(session.fitnessStamina);
+  world.gym?.controller.refreshFitnessBoard();
+  const vrGym = new VrMuscleBeachSystem();
   const input = inputController.state;
   player.update(0.016, input, world, camera);
 
@@ -1464,9 +1504,25 @@ function bootstrap(): () => void {
             }
             player.avatar.setCarrying(vrGrab.isDesktopHolding());
             const prevJump = input.jump;
-            if (world.nightclub?.isDancing()) input.jump = false;
+            if (world.nightclub?.isDancing() || world.gym?.controller.isWorkingOut()) {
+              input.jump = false;
+            }
             player.update(dt, input, world, camera, activeVehicleObstacles);
             input.jump = prevJump;
+          }
+          if (world.getEra() === '1986' && world.gym) {
+            world.gym.update(elapsed, dt, player.position, input.jump);
+            if (inVr) {
+              vr.getHandTipWorldPosition('left', vrLeftHandPosTmp);
+              vr.getHandTipWorldPosition('right', vrRightHandPosTmp);
+              vrGym.update(dt, player.position, vrLeftHandPosTmp, vrRightHandPosTmp, world.gym, {
+                onPunchHaptic: (hand, strength) => vr.pulseHaptics(hand, strength, 45),
+                onRepHaptic: (strength) => {
+                  vr.pulseHaptics('left', strength, 36);
+                  vr.pulseHaptics('right', strength, 36);
+                },
+              });
+            }
           }
           if (
             inputController.isFireHeld &&
@@ -1888,6 +1944,7 @@ function bootstrap(): () => void {
     inputController.dispose();
     menus.dispose();
     world.arcade?.dispose();
+    world.gym?.dispose();
     vrBinoculars.dispose();
     vr.dispose();
   };
