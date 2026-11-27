@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createRagdollNpc } from '../../engine/RagdollSystem';
 import type { AABB, RagdollNpc, WorldInteractable } from '../../types';
+import type { FishingHooks } from '../fishing/FishingCatalog';
 import { CITY_MIN_X, ROAD_CENTERS_X, createSeededRandom } from '../CityLayout';
 import { getAsphaltTextures, getBoardwalkTextures, getNeonSignTexture } from '../Textures';
 import { WorldBuilder, type BuildKitContext } from '../kit/BuildKit';
@@ -39,6 +40,7 @@ import { SUPERYACHT_GANGWAY_HALF_W, SUPERYACHT_GANGWAY_X } from './HarborVessels
 export interface MarinaContext extends BuildKitContext {
   interactables: WorldInteractable[];
   ragdollNpcs?: RagdollNpc[];
+  fishingHooks?: FishingHooks;
 }
 
 export interface MarinaHandle {
@@ -860,6 +862,73 @@ export function buildMarina(ctx: MarinaContext): MarinaHandle {
       addDockCleatAndRope(wb, sx + 1.6, PONTOON_DECK_Y, pz + PONTOON_HALF_W - 0.28, true);
     }
     addLifebuoyPost(wb, endX - 0.55, PONTOON_DECK_Y, pz);
+  }
+
+  // ==========================================================================
+  // 6b. Harbor Fish-Buyer Stand ("HAFEN-FISCHANKAUF" beside Harbor Master)
+  // ==========================================================================
+  const fishStandX = 135.4;
+  const fishStandZ = hmZ + 6.45;
+  const coolerBlueMat = getSolidMaterial(0x0ea5e9, 0.42, 0.1);
+  const iceMat = getSolidMaterial(0xe0f2fe, 0.25, 0.08);
+  const brassMat = getSolidMaterial(0xd97706, 0.3, 0.78);
+  const fishSignTex = getNeonSignTexture(
+    'HAFEN-FISCHANKAUF',
+    '+25 % RARITÄTEN & FUNDE',
+    '#2cf6ff',
+    '#ff3e9d'
+  );
+  const fishSignMat = createNeonMaterial(0xffffff, 1.18, fishSignTex, true);
+
+  // Market table + blue ice chest with crushed ice + brass hanging scale
+  wb.placeBoxOn(1.5, 0.76, 0.72, fishStandX, BOARDWALK_HEIGHT, fishStandZ, pierWoodMat, {
+    collidePlayer: true,
+    cameraBlock: true,
+    tag: 'harbor-fish-stand',
+    tier: 'shell',
+  });
+  wb.placeBoxOn(0.72, 0.38, 0.46, fishStandX - 0.26, BOARDWALK_HEIGHT + 0.76, fishStandZ, coolerBlueMat, {
+    castShadow: false,
+    tag: 'harbor-fish-cooler',
+    tier: 'detail',
+  });
+  wb.placeBoxOn(0.64, 0.05, 0.38, fishStandX - 0.26, BOARDWALK_HEIGHT + 1.14, fishStandZ, iceMat, {
+    castShadow: false,
+    tag: 'harbor-fish-ice',
+    tier: 'detail',
+  });
+  wb.addStaticGeometry(
+    new THREE.CylinderGeometry(0.14, 0.16, 0.08, 10),
+    brassMat,
+    fishStandX + 0.42,
+    BOARDWALK_HEIGHT + 0.8,
+    fishStandZ,
+    { castShadow: false, tag: 'harbor-fish-scale', tier: 'detail' }
+  );
+  wb.addBox(1.36, 0.42, 0.08, fishStandX, BOARDWALK_HEIGHT + 1.56, fishStandZ - 0.32, fishSignMat, {
+    castShadow: false,
+    tag: 'harbor-fish-sign',
+    tier: 'shell',
+  });
+
+  if (ctx.fishingHooks) {
+    const fHooks = ctx.fishingHooks;
+    ctx.interactables.push({
+      id: 'harbor-fish-buyer',
+      label: '[F] Fang verkaufen — Hafen-Fischankauf (+25 % Raritäten & Easter-Eggs)',
+      getLabel: () => {
+        const b = fHooks.getBasketSummary();
+        if (b.totalCount === 0) {
+          return '[F] Hafen-Fischankauf — Fangkorb leer (+25 % auf Raritäten & Funde)';
+        }
+        return `[F] Fang verkaufen — Hafen-Fischankauf (${b.totalCount} Teile · $${b.harborTotal})`;
+      },
+      position: new THREE.Vector3(fishStandX, BOARDWALK_HEIGHT + 1.0, fishStandZ - 0.5),
+      radius: 2.8,
+      onInteract: () => {
+        fHooks.onSellAll('harbor');
+      },
+    });
   }
 
   wb.flush();

@@ -43,6 +43,7 @@ import {
   getVerticalNeonSignTexture,
 } from './kit/SignageGenerator';
 import type { BazookaCookingService } from './bazooka/BazookaCookingService';
+import type { FishingHooks } from './fishing/FishingCatalog';
 import { buildBazookaKitchen3D, type BazookaKitchenHandle } from './bazooka/BazookaKitchen3D';
 import { buildNyPetShop, type NyPetShopHandle } from './petshop/NyPetShop';
 import { buildSupermarket247, type Supermarket247Handle } from './supermarket/Supermarket247';
@@ -58,6 +59,7 @@ export interface StorefrontBlockContext {
   zoneVolumes?: WorldZoneVolume[];
   shopHooks?: ShopHooks;
   bazookaCooking?: BazookaCookingService;
+  fishingHooks?: FishingHooks;
 }
 
 export interface StorefrontBlockOptions {
@@ -772,6 +774,27 @@ export function buildStorefrontBlock(
         phase: 0.9,
       })
     );
+
+    // Bazooka Imbiss Fresh-Fish Buyback Counter (+20% bonus for fresh fish from Palm Pier!)
+    if (ctx.interactables && ctx.fishingHooks) {
+      const fHooks = ctx.fishingHooks;
+      ctx.interactables.push({
+        id: 'bazooka-fish-buyer',
+        label: '[F] Fang verkaufen — Bazooka Imbiss (+20 % auf frische Fische)',
+        getLabel: () => {
+          const b = fHooks.getBasketSummary();
+          if (b.totalCount === 0) {
+            return '[F] Bazooka Fisch-Ankauf — Fangkorb leer (+20 % für frische Fische)';
+          }
+          return `[F] Fang verkaufen — Bazooka Imbiss (${b.totalCount} Teile · $${b.bazookaTotal})`;
+        },
+        position: new THREE.Vector3(frontX + 1.25, baseY + 1.05, eastWinZ + 1.65),
+        radius: 2.5,
+        onInteract: () => {
+          fHooks.onSellAll('bazooka');
+        },
+      });
+    }
   }
 
   // ==========================================================================

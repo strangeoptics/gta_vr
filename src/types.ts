@@ -11,6 +11,8 @@ import type { NightclubHandle } from './world/nightclub/NightclubDistrict';
 import type { NightclubHooks } from './world/nightclub/NightclubMechanics';
 import type { ArcadeHallHandle } from './world/arcade/ArcadeHall';
 import type { MuscleBeachHandle } from './world/gym/MuscleBeachGym';
+import type { PalmPierFishingHandle } from './world/fishing/PalmPierFishing';
+import type { FishingHooks, FishingHudSnapshot } from './world/fishing/FishingCatalog';
 import type { PlayerTentHandle } from './world/tent/PlayerTent';
 import type { ShopId } from './player/ShopCatalog';
 import type { WantedPhase } from './police/WantedSystem';
@@ -369,6 +371,7 @@ export interface World {
   readonly nightclub?: NightclubHandle | null;
   readonly arcade?: ArcadeHallHandle | null;
   readonly gym?: MuscleBeachHandle | null;
+  readonly fishing?: PalmPierFishingHandle | null;
   readonly bazookaCooking: BazookaCookingService | null;
   readonly hederaElevatorButtons?: readonly PhysicalElevatorButton[];
   readonly cliffVillaSafe?: CliffVillaSafeHandle | null;
@@ -464,6 +467,7 @@ export interface CityBuildConfig {
   nightclubHooks?: NightclubHooks;
   arcadeHooks?: ArcadeHooks;
   gymHooks?: GymHooks;
+  fishingHooks?: FishingHooks;
   spaceElevatorHooks?: SpaceElevatorHooks;
   backroomsHooks?: BackroomsHooks;
   weatherHooks?: WeatherHooks;
@@ -522,4 +526,5 @@ export interface HudState {
   policeBanner: PoliceBannerState | null;
   bazookaOrder: BazookaOrderHudSnapshot | null;
   parkingMission?: ParkingMissionHudSnapshot | null;
+  fishing?: FishingHudSnapshot | null;
 }

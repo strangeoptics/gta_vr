@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildPoliceStation, type PoliceStationHandle } from './PoliceStation';
 import { buildArcadeHall, type ArcadeHallHandle } from './arcade/ArcadeHall';
 import { buildMuscleBeachGym, type MuscleBeachHandle } from './gym/MuscleBeachGym';
+import { buildPalmPierFishing, type PalmPierFishingHandle } from './fishing/PalmPierFishing';
 import { buildPayNSprayGarage, type PayNSprayHandle } from './paynspray/PayNSprayGarage';
 import {
   buildParkingGarage,
@@ -1683,6 +1684,16 @@ export function buildWorld(
     gymHooks: config.gymHooks,
   });
 
+  // Palm Pier Fishing Station & Ocean-Facing Fishing Spots
+  const palmPierFishing: PalmPierFishingHandle = buildPalmPierFishing({
+    scene,
+    colliders,
+    solidVehicleColliders,
+    worldMeshes,
+    interactables,
+    fishingHooks: config.fishingHooks,
+  });
+
   // Ocean Drive Storefront Block (Block 1,1 NE corner: Bazooka Imbiss, Smoke on the Water, 24/7 Supermarket)
   let bazookaCooking: BazookaCookingService | null = null;
   let playerTent: PlayerTentHandle | null = null;
@@ -1702,6 +1713,7 @@ export function buildWorld(
         zoneVolumes,
         shopHooks: config.shopHooks,
         bazookaCooking,
+        fishingHooks: config.fishingHooks,
       },
       {
         minX: blockSE.centerX + 4.0,   // 62.0 (leaves 6.75m alley to NW building)
@@ -1828,6 +1840,7 @@ export function buildWorld(
     ragdollNpcs,
     zoneVolumes,
     shopHooks: config.shopHooks,
+    fishingHooks: config.fishingHooks,
   });
   subsystems.push(harborDistrict);
 
@@ -2241,6 +2254,7 @@ export function buildWorld(
     nightclub,
     arcade: arcadeHall,
     gym: muscleBeachGym,
+    fishing: palmPierFishing,
     bazookaCooking,
     hederaElevatorButtons: hederaHotel?.elevatorButtons ?? [],
     cliffVillaSafe: cliffCoast.wallSafe,

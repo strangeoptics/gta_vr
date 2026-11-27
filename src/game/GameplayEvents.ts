@@ -36,6 +36,10 @@ export interface GameplayEventsDeps {
   readonly onVehicleCrashHaptics?: (damage: number, justDestroyed: boolean) => void;
   readonly onKittTurboBoostHaptics?: () => void;
   readonly onDeloreanTimeJumpHaptics?: () => void;
+  readonly onFishingHaptic?: (
+    kind: 'cast' | 'bite' | 'tension' | 'catch',
+    strength?: number
+  ) => void;
 }
 
 /**
@@ -503,6 +507,51 @@ export class GameplayEvents {
         },
         onNotice: (message: string) => {
           showToast(message);
+        },
+      },
+      {
+        onAddCatch: (catchId: string) => {
+          session.addFishingCatch(catchId);
+          persistCurrentPlayer(false);
+          world.fishing?.refreshScoreboard();
+        },
+        onSellAll: (venue) => {
+          const res = session.sellAllFishingCatches(venue);
+          if (res.soldCount > 0) {
+            audio.playCashRegister();
+            persistCurrentPlayer(false);
+            world.fishing?.refreshScoreboard();
+          } else {
+            audio.playUiClick();
+          }
+          showToast(res.message);
+          return res;
+        },
+        getBasketSummary: () => session.getFishingBasketSummary(),
+        onNotice: (message: string) => {
+          showToast(message);
+        },
+        onPlaySfx: (kind) => {
+          if (kind === 'cast') audio.playFishingCast();
+          else if (kind === 'splash') audio.playFishingSplash();
+          else if (kind === 'bite') audio.playFishingBite();
+          else if (kind === 'reel') audio.playFishingReelTick();
+          else if (kind === 'catch') audio.playFishingCatch(false);
+          else if (kind === 'catch_rare') audio.playFishingCatch(true);
+          else if (kind === 'snap') audio.playFishingSnap();
+        },
+        onHaptic: (kind, strength) => {
+          this.deps.onFishingHaptic?.(kind, strength);
+        },
+        getAtmosphereBonus: () => {
+          const snap = world.getAtmosphereSnapshot?.();
+          return {
+            isNight: snap ? snap.isNight || snap.phaseId === 'golden' : false,
+            isStorm: snap ? snap.stormIntensity > 0.25 : false,
+          };
+        },
+        onTeleportToSpot: (x, y, z, yaw) => {
+          player.teleport(x, y, z, yaw);
         },
       }
     );

@@ -64,6 +64,14 @@ if (
 ) {
   return 'world-storefronts';
 }
+if (
+  id.includes('/src/world/harbor/') ||
+  id.includes('\\src\\world\\harbor\\') ||
+  id.includes('/src/world/fishing/') ||
+  id.includes('\\src\\world\\fishing\\')
+) {
+  return 'world-harbor';
+}
 if (id.includes('/src/world/') || id.includes('\\src\\world\\')) {
   return 'world';
 }

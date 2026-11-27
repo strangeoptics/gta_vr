@@ -378,6 +378,36 @@ export class VrHaptics {
     this.schedule(0.075, 'both', 0.46, 40);
   }
 
+  /** Elastic rod-whip release when casting the Palm Pier fishing line. */
+  public playFishingCast(power = 0.6): void {
+    const strength = THREE.MathUtils.clamp(0.22 + power * 0.32, 0.22, 0.56);
+    this.emitNow('right', strength, 36);
+    this.schedule(0.06, 'right', strength * 0.45, 22);
+  }
+
+  /** Sharp double-tug on the rod when a fish bites at Palm Pier. */
+  public playFishingBite(strength = 0.85): void {
+    const clamped = THREE.MathUtils.clamp(strength, 0.45, 1.0);
+    this.emitNow('right', clamped, 62);
+    this.emitNow('left', clamped * 0.55, 42);
+    this.schedule(0.095, 'right', clamped * 0.78, 52);
+  }
+
+  /** Subtle line-tension / reel-crank vibration while fighting a fish. */
+  public playFishingTension(strength = 0.4): void {
+    const clamped = THREE.MathUtils.clamp(strength, 0.1, 0.88);
+    this.emitNow('right', clamped, 28);
+    if (clamped > 0.5) {
+      this.emitNow('left', clamped * 0.45, 22);
+    }
+  }
+
+  /** Celebratory two-beat pulse when landing a catch at Palm Pier. */
+  public playFishingCatch(rare = false): void {
+    this.emitNow('both', rare ? 0.68 : 0.45, 46);
+    this.schedule(0.1, 'both', rare ? 0.82 : 0.52, 64);
+  }
+
   private computeTargetGear(speedKmh: number, current: number): number {
     let gear = current;
     while (gear <= GEAR_THRESHOLDS_KMH.length && speedKmh >= GEAR_THRESHOLDS_KMH[gear - 1] + GEAR_HYSTERESIS_KMH) {

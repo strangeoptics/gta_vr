@@ -11,6 +11,17 @@ import type {
   WorldInteractable,
 } from '../types';
 import type { NightclubHooks } from '../world/nightclub/NightclubMechanics';
+import {
+  FISH_INVENTORY_PREFIX,
+  getFishingCatchById,
+  getPriceForVenue,
+  summarizeFishingBasket,
+  toFishInventoryKey,
+  type FishingBasketSummary,
+  type FishingHooks,
+  type FishingSellResult,
+  type FishingSellVenue,
+} from '../world/fishing/FishingCatalog';
 import type { PlayerController } from '../player/PlayerController';
 import type { VehicleSystem } from '../vehicles/VehicleSystem';
 import { getWeaponById, WEAPONS, type WeaponId } from '../player/PlayerLoadout';
@@ -55,6 +66,7 @@ export class WorldHookRouter {
   private nightclubImpl: NightclubHooks | null = null;
   private arcadeImpl: ArcadeHooks | null = null;
   private gymImpl: GymHooks | null = null;
+  private fishingImpl: FishingHooks | null = null;
 
   public readonly safeSpaceHooks: SafeSpaceHooks = {
     onOpenWardrobe: (ctx) => this.safeSpaceImpl?.onOpenWardrobe(ctx),
@@ -123,13 +135,41 @@ export class WorldHookRouter {
     onNotice: (message) => this.gymImpl?.onNotice(message),
   };
 
+  public readonly fishingHooks: FishingHooks = {
+    onAddCatch: (catchId, label, rarity, basePrice) =>
+      this.fishingImpl?.onAddCatch(catchId, label, rarity, basePrice),
+    onSellAll: (venue) =>
+      this.fishingImpl?.onSellAll(venue) ?? {
+        soldCount: 0,
+        totalEarned: 0,
+        bonusEarned: 0,
+        message: '🎣 Dein Fangkorb ist leer — wirf zuerst am Palm Pier die Rute aus!',
+      },
+    getBasketSummary: () =>
+      this.fishingImpl?.getBasketSummary() ?? {
+        totalCount: 0,
+        fishCount: 0,
+        easterEggCount: 0,
+        baseTotal: 0,
+        bazookaTotal: 0,
+        harborTotal: 0,
+      },
+    onNotice: (message) => this.fishingImpl?.onNotice(message),
+    onPlaySfx: (kind) => this.fishingImpl?.onPlaySfx?.(kind),
+    onHaptic: (kind, strength) => this.fishingImpl?.onHaptic?.(kind, strength),
+    getAtmosphereBonus: () =>
+      this.fishingImpl?.getAtmosphereBonus?.() ?? { isNight: false, isStorm: false },
+    onTeleportToSpot: (x, y, z, yaw) => this.fishingImpl?.onTeleportToSpot?.(x, y, z, yaw),
+  };
+
   public bind(
     safeSpace: SafeSpaceHooks,
     shop: ShopHooks,
     policeStation?: PoliceStationHooks,
     nightclub?: NightclubHooks,
     arcade?: ArcadeHooks,
-    gym?: GymHooks
+    gym?: GymHooks,
+    fishing?: FishingHooks
   ): void {
     this.safeSpaceImpl = safeSpace;
     this.shopImpl = shop;
@@ -137,6 +177,7 @@ export class WorldHookRouter {
     this.nightclubImpl = nightclub ?? null;
     this.arcadeImpl = arcade ?? null;
     this.gymImpl = gym ?? null;
+    this.fishingImpl = fishing ?? null;
   }
 }
 
@@ -694,6 +735,57 @@ export class GameSession {
             : 'Notversorgung am Ocean Drive',
         variant: 'wasted',
       },
+    };
+  }
+
+  public addFishingCatch(catchId: string): void {
+    const key = toFishInventoryKey(catchId);
+    this.inventory[key] = (this.inventory[key] ?? 0) + 1;
+  }
+
+  public getFishingBasketSummary(): FishingBasketSummary {
+    return summarizeFishingBasket(this.inventory);
+  }
+
+  public sellAllFishingCatches(venue: FishingSellVenue): FishingSellResult {
+    let soldCount = 0;
+    let baseTotal = 0;
+    let totalEarned = 0;
+
+    for (const key of Object.keys(this.inventory)) {
+      if (!key.startsWith(FISH_INVENTORY_PREFIX)) continue;
+      const count = this.inventory[key] ?? 0;
+      if (count <= 0) continue;
+      const def = getFishingCatchById(key.slice(FISH_INVENTORY_PREFIX.length));
+      if (!def) continue;
+      soldCount += count;
+      baseTotal += def.basePrice * count;
+      totalEarned += getPriceForVenue(def, venue) * count;
+      delete this.inventory[key];
+    }
+
+    if (soldCount === 0) {
+      return {
+        soldCount: 0,
+        totalEarned: 0,
+        bonusEarned: 0,
+        message:
+          venue === 'bazooka'
+            ? '🍔 Bazooka Imbiss: „Dein Fangkorb ist leer — bring frischen Fisch vom Palm Pier (+20 % Bonus)!“'
+            : '⚓ Hafen-Fischankauf: „Noch kein Fang im Korb — wir zahlen +25 % für Raritäten & schräge Funde vom Palm Pier!“',
+      };
+    }
+
+    const bonusEarned = Math.max(0, totalEarned - baseTotal);
+    this.money += totalEarned;
+    const bonusNote = bonusEarned > 0 ? ` (inkl. +${formatMoney(bonusEarned)} Spezial-Bonus)` : '';
+    const venueTitle = venue === 'bazooka' ? '🍔 Bazooka Imbiss' : '⚓ Hafen-Fischankauf';
+
+    return {
+      soldCount,
+      totalEarned,
+      bonusEarned,
+      message: `${venueTitle}: ${soldCount} ${soldCount === 1 ? 'Fang' : 'Fänge'} verkauft für +${formatMoney(totalEarned)}${bonusNote}!`,
     };
   }
 }

@@ -38,6 +38,7 @@ import { VrBinocularsSystem } from './vr/VrBinocularsSystem';
 import { VrSwimSystem } from './vr/VrSwimSystem';
 import { VrZeroGPushOff } from './vr/VrZeroGPushOff';
 import { VrMuscleBeachSystem } from './vr/VrMuscleBeachSystem';
+import { VrFishingSystem } from './vr/VrFishingSystem';
 import { PUNCHBAG_X, PUNCHBAG_Z } from './world/gym/MuscleBeachLayout';
 import { DEFAULT_SPAWN, type PlayerSlotSave } from './player/PlayerProfiles';
 import { GameSession, WorldHookRouter } from './game/GameSession';
@@ -126,6 +127,7 @@ function bootstrap(): () => void {
     nightclubHooks: hookRouter.nightclubHooks,
     arcadeHooks: hookRouter.arcadeHooks,
     gymHooks: hookRouter.gymHooks,
+    fishingHooks: hookRouter.fishingHooks,
     spaceElevatorHooks: {
       onLaunchToOrbit: () => {
         carRadioRef?.recordDeed({ kind: 'space_flight' });
@@ -351,6 +353,8 @@ function bootstrap(): () => void {
       player.pitch = profile.pitch;
       player.setFitnessStamina(session.fitnessStamina);
       world.gym?.controller.refreshFitnessBoard();
+      world.fishing?.controller.stopFishing();
+      world.fishing?.refreshScoreboard();
       tentWake?.cancel(vrRef ?? undefined);
       pendingFreshTentWake = profile.isFresh;
       player.update(0.016, inputController.state, world, camera);
@@ -475,6 +479,13 @@ function bootstrap(): () => void {
         vrHaptics.playDeloreanTimeJump();
       }
     },
+    onFishingHaptic: (kind, strength) => {
+      if (!vrRef?.isPresenting()) return;
+      if (kind === 'cast') vrHaptics.playFishingCast(strength);
+      else if (kind === 'bite') vrHaptics.playFishingBite(strength);
+      else if (kind === 'tension') vrHaptics.playFishingTension(strength);
+      else if (kind === 'catch') vrHaptics.playFishingCatch((strength ?? 0.7) > 0.85);
+    },
   });
   gameplayEvents.bindWorldHooks(hookRouter);
 
@@ -533,6 +544,7 @@ function bootstrap(): () => void {
       menus.isPaused() ||
       (inVehicleOrVessel && !isVrDriveBy) ||
       player.isSeated() ||
+      (world.fishing?.controller.isFishing() ?? false) ||
       (!inVr && document.pointerLockElement !== canvas)
     ) {
       return;
@@ -652,7 +664,8 @@ function bootstrap(): () => void {
     isDevPanelOpen: () => menus.isDevPanelOpen(),
     isArcadePlaying: () =>
       (world.arcade?.controller.isPlaying() ?? false) ||
-      (world.gym?.controller.isWorkingOut() ?? false),
+      (world.gym?.controller.isWorkingOut() ?? false) ||
+      (world.fishing?.controller.isFishing() ?? false),
     onExitArcade: () => {
       if (world.arcade?.controller.isPlaying()) {
         world.arcade.controller.stopPlaying();
@@ -660,6 +673,9 @@ function bootstrap(): () => void {
       }
       if (world.gym?.controller.isWorkingOut()) {
         world.gym.controller.stopWorkout();
+      }
+      if (world.fishing?.controller.isFishing()) {
+        world.fishing.controller.stopFishing();
       }
       audio.playUiClick();
     },
@@ -1127,7 +1143,9 @@ function bootstrap(): () => void {
   // Position camera for nice initial vista behind the start overlay
   player.setFitnessStamina(session.fitnessStamina);
   world.gym?.controller.refreshFitnessBoard();
+  world.fishing?.refreshScoreboard();
   const vrGym = new VrMuscleBeachSystem();
+  const vrFishing = new VrFishingSystem();
   const input = inputController.state;
   player.update(0.016, input, world, camera);
 
@@ -1140,6 +1158,7 @@ function bootstrap(): () => void {
   const VR_MINIMAP_INTERVAL = 1 / 12;
   const vrLeftHandPosTmp = new THREE.Vector3();
   const vrRightHandPosTmp = new THREE.Vector3();
+  const vrRightHandQuatTmp = new THREE.Quaternion();
 
   const animate = (timeMs: number, xrFrame?: XRFrame): void => {
     perfMonitor.beginFrame();
@@ -1580,11 +1599,26 @@ function bootstrap(): () => void {
             }
             player.avatar.setCarrying(vrGrab.isDesktopHolding());
             const prevJump = input.jump;
-            if (world.nightclub?.isDancing() || world.gym?.controller.isWorkingOut()) {
+            const prevFwd = input.forward;
+            const prevBack = input.backward;
+            const prevLeft = input.left;
+            const prevRight = input.right;
+            const isFishingNow = world.fishing?.controller.isFishing() ?? false;
+            if (world.nightclub?.isDancing() || world.gym?.controller.isWorkingOut() || isFishingNow) {
               input.jump = false;
+            }
+            if (isFishingNow) {
+              input.forward = false;
+              input.backward = false;
+              input.left = false;
+              input.right = false;
             }
             player.update(dt, input, world, camera, activeVehicleObstacles);
             input.jump = prevJump;
+            input.forward = prevFwd;
+            input.backward = prevBack;
+            input.left = prevLeft;
+            input.right = prevRight;
           }
           if (world.getEra() === '1986' && world.gym) {
             world.gym.update(elapsed, dt, player.position, input.jump);
@@ -1598,6 +1632,25 @@ function bootstrap(): () => void {
                   vr.pulseHaptics('right', strength, 36);
                 },
               });
+            }
+          }
+          if (world.fishing) {
+            if (world.getEra() !== '1986' && world.fishing.controller.isFishing()) {
+              world.fishing.controller.stopFishing();
+            } else if (world.getEra() === '1986') {
+              let fishingAction = input.jump || inputController.isFireHeld;
+              if (inVr && world.fishing.controller.isFishing()) {
+                const rightGrip = vr.getRightGripSpace();
+                rightGrip.getWorldPosition(vrRightHandPosTmp);
+                rightGrip.getWorldQuaternion(vrRightHandQuatTmp);
+                const vrAction = vrFishing.update(dt, world.fishing, {
+                  rightHandWorldPos: vrRightHandPosTmp,
+                  rightHandWorldQuat: vrRightHandQuatTmp,
+                  rightTriggerDown: inputController.isFireHeld,
+                });
+                fishingAction = fishingAction || vrAction;
+              }
+              world.fishing.update(elapsed, dt, fishingAction);
             }
           }
           if (
@@ -1869,6 +1922,7 @@ function bootstrap(): () => void {
           policeBanner: gameplayEvents.getPoliceBanner(),
           bazookaOrder: world.bazookaCooking?.getHudSnapshot() ?? null,
           parkingMission: world.parkingGarage?.getMissionHud() ?? null,
+          fishing: world.fishing?.controller.getHudSnapshot() ?? null,
         },
         focusPos,
         camera,
@@ -2073,6 +2127,7 @@ function bootstrap(): () => void {
     menus.dispose();
     world.arcade?.dispose();
     world.gym?.dispose();
+    world.fishing?.dispose();
     vrBinoculars.dispose();
     vr.dispose();
     carRadio.dispose();

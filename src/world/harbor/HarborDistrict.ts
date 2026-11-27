@@ -9,6 +9,7 @@ import type {
 } from '../../types';
 import { OUTER_MOLE_MAX_X } from '../CityLayout';
 import type { BuildKitContext } from '../kit/BuildKit';
+import type { FishingHooks } from '../fishing/FishingCatalog';
 import { buildCargoPort } from './CargoPortBuilder';
 import {
   CARGO_YARD_MIN_X,
@@ -35,6 +36,7 @@ export interface HarborDistrictContext extends BuildKitContext {
   ragdollNpcs?: RagdollNpc[];
   zoneVolumes?: WorldZoneVolume[];
   shopHooks?: ShopHooks;
+  fishingHooks?: FishingHooks;
 }
 
 /**

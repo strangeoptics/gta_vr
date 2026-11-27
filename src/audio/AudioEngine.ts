@@ -3354,4 +3354,129 @@ export class AudioEngine {
       },
     });
   }
+
+  /** Elastic rod-whip & line whoosh when casting at Palm Pier. */
+  public playFishingCast(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.playNoiseBurst({
+      startTime: now,
+      duration: 0.24,
+      attack: 0.02,
+      peakGain: 0.16,
+      filter: { type: 'bandpass', freq: 520, endFreq: 2100, endFreqAt: 0.19, q: 1.8 },
+    });
+    this.playTone({
+      type: 'sine',
+      freq: 260,
+      endFreq: 560,
+      endFreqAt: 0.16,
+      startTime: now,
+      attack: 0.01,
+      peakGain: 0.07,
+      duration: 0.18,
+    });
+  }
+
+  /** Water plop & splash when bobber lands or fish thrashes. */
+  public playFishingSplash(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.playTone({
+      type: 'sine',
+      freq: 240,
+      endFreq: 520,
+      endFreqAt: 0.09,
+      startTime: now,
+      attack: 0.005,
+      peakGain: 0.14,
+      duration: 0.11,
+    });
+    this.playNoiseBurst({
+      startTime: now + 0.02,
+      duration: 0.28,
+      attack: 0.015,
+      peakGain: 0.15,
+      filter: { type: 'bandpass', freq: 1100, endFreq: 480, endFreqAt: 0.24, q: 0.9 },
+    });
+  }
+
+  /** Urgent bite alert: crisp double-chime + water plunge splash. */
+  public playFishingBite(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.playFishingSplash();
+    this.playTone({
+      type: 'triangle',
+      freq: 880,
+      startTime: now,
+      attack: 0.004,
+      peakGain: 0.16,
+      duration: 0.09,
+    });
+    this.playTone({
+      type: 'triangle',
+      freq: 1320,
+      startTime: now + 0.085,
+      attack: 0.004,
+      peakGain: 0.18,
+      duration: 0.13,
+    });
+  }
+
+  /** Mechanical spinning-reel click while cranking a catch in. */
+  public playFishingReelTick(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.playTone({
+      type: 'square',
+      freq: 1450,
+      endFreq: 920,
+      endFreqAt: 0.025,
+      startTime: now,
+      attack: 0.002,
+      peakGain: 0.055,
+      duration: 0.032,
+    });
+  }
+
+  /** Celebratory 80s synth arpeggio when landing a fish or rare Easter-Egg catch. */
+  public playFishingCatch(rare = false): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const notes = rare ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [440, 554.37, 659.25, 880];
+    for (let i = 0; i < notes.length; i++) {
+      this.playTone({
+        type: rare ? 'triangle' : 'sine',
+        freq: notes[i],
+        startTime: now + i * 0.068,
+        attack: 0.006,
+        peakGain: rare ? 0.15 : 0.12,
+        duration: i === notes.length - 1 ? 0.34 : 0.12,
+      });
+    }
+  }
+
+  /** Sharp line-snap twang when tension stays maxed too long. */
+  public playFishingSnap(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.playTone({
+      type: 'sawtooth',
+      freq: 980,
+      endFreq: 180,
+      endFreqAt: 0.14,
+      startTime: now,
+      attack: 0.003,
+      peakGain: 0.16,
+      duration: 0.16,
+    });
+    this.playNoiseBurst({
+      startTime: now,
+      duration: 0.09,
+      attack: 0.003,
+      peakGain: 0.14,
+      filter: { type: 'highpass', freq: 1800, q: 1.0 },
+    });
+  }
 }

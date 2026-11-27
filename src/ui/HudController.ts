@@ -56,9 +56,19 @@ export class HudController {
   private readonly orderProgressEl: HTMLElement;
   private readonly orderNameEl: HTMLElement;
   private readonly orderLayersEl: HTMLElement;
+  private readonly fishingHudEl: HTMLElement;
+  private readonly fishingTitleEl: HTMLElement;
+  private readonly fishingBasketEl: HTMLElement;
+  private readonly fishingCastRowEl: HTMLElement;
+  private readonly fishingCastFillEl: HTMLElement;
+  private readonly fishingReelRowsEl: HTMLElement;
+  private readonly fishingProgressFillEl: HTMLElement;
+  private readonly fishingTensionFillEl: HTMLElement;
+  private readonly fishingHintEl: HTMLElement;
 
   private lastState: Partial<HudState> = {};
   private lastOrderTicketKey = '';
+  private lastFishingKey = '';
   private lastWakeBlackout = -1;
   private resetConfirmArmed = false;
   private resetConfirmTimer: number | null = null;
@@ -103,6 +113,15 @@ export class HudController {
     this.orderProgressEl = this.getEl('hud-order-progress');
     this.orderNameEl = this.getEl('hud-order-name');
     this.orderLayersEl = this.getEl('hud-order-layers');
+    this.fishingHudEl = this.getEl('hud-fishing');
+    this.fishingTitleEl = this.getEl('hud-fishing-title');
+    this.fishingBasketEl = this.getEl('hud-fishing-basket');
+    this.fishingCastRowEl = this.getEl('hud-fishing-cast-row');
+    this.fishingCastFillEl = this.getEl('hud-fishing-cast-fill');
+    this.fishingReelRowsEl = this.getEl('hud-fishing-reel-rows');
+    this.fishingProgressFillEl = this.getEl('hud-fishing-progress-fill');
+    this.fishingTensionFillEl = this.getEl('hud-fishing-tension-fill');
+    this.fishingHintEl = this.getEl('hud-fishing-hint');
 
     const { signal } = this.abortController;
 
@@ -550,6 +569,38 @@ export class HudController {
           this.orderLayersEl.appendChild(chip);
         }
         this.orderTicketEl.classList.remove('hidden');
+      }
+    }
+
+    const fish = state.fishing ?? null;
+    const fishKey = fish
+      ? `${fish.phase}:${fish.statusTitle}:${fish.hintText}:${Math.round(fish.castPower * 50)}:${Math.round(fish.reelProgress * 100)}:${Math.round(fish.lineTension * 100)}:${fish.fishThrashing ? 1 : 0}:${fish.basketCount}:${fish.basketValue}`
+      : '';
+    if (this.lastFishingKey !== fishKey) {
+      this.lastFishingKey = fishKey;
+      if (!fish) {
+        this.fishingHudEl.classList.add('hidden');
+      } else {
+        this.fishingHudEl.classList.remove('hidden');
+        this.fishingHudEl.classList.toggle('is-bite', fish.phase === 'bite');
+        this.fishingHudEl.classList.toggle('is-thrash', fish.phase === 'reeling' && fish.fishThrashing);
+        this.fishingTitleEl.textContent = fish.statusTitle;
+        this.fishingBasketEl.textContent = `🧺 ${fish.basketCount} · ${formatMoney(fish.basketValue)}`;
+        this.fishingHintEl.textContent = fish.hintText;
+
+        const showCast = fish.phase === 'charging';
+        const showReel = fish.phase === 'reeling';
+        this.fishingCastRowEl.classList.toggle('hidden', !showCast);
+        this.fishingReelRowsEl.classList.toggle('hidden', !showReel);
+
+        if (showCast) {
+          this.fishingCastFillEl.style.width = `${Math.round(fish.castPower * 100)}%`;
+        }
+        if (showReel) {
+          this.fishingProgressFillEl.style.width = `${Math.round(fish.reelProgress * 100)}%`;
+          this.fishingTensionFillEl.style.width = `${Math.round(fish.lineTension * 100)}%`;
+          this.fishingTensionFillEl.classList.toggle('is-danger', fish.lineTension > 0.72);
+        }
       }
     }
   }
