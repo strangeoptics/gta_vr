@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PALM CITY '86</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Temporal Time-Jump Flash Overlay -->
+      <div id="timejump-flash" class="timejump-flash" aria-hidden="true"></div>
+      <!-- Tent Wake-Up Eye-Blink Overlay (Desktop) -->
+      <div id="wake-eyelid-overlay" class="wake-eyelid-overlay" aria-hidden="true"></div>
+
+      <!-- HUD Layer -->
+      <div id="hud" class="hud hidden">
+        <div class="hud-top-left">
+          <div class="brand-badge" id="hud-brand">PALM CITY '86</div>
+          <div class="status-row">
+            <span class="status-pill status-money" id="hud-money">$500</span>
+            <span class="status-pill status-health" id="hud-health">♥ 100</span>
+            <span class="status-pill status-flux hidden" id="hud-flux"></span>
+            <span class="status-pill" id="hud-camera">Kamera: 3. Person</span>
+            <span class="status-pill" id="hud-audio">Synth: An</span>
+            <span class="status-pill hidden" id="hud-weapon"></span>
+          </div>
+        </div>
+
+        <div class="hud-top-right">
+          <div class="minimap-frame">
+            <canvas id="minimap-canvas" width="164" height="164"></canvas>
+            <div class="minimap-north">N</div>
+          </div>
+          <div class="district-label" id="hud-zone">Ocean Drive</div>
+          <div class="wanted-panel hidden" id="hud-wanted" aria-live="polite" aria-label="Fahndungslevel">
+            <div class="wanted-stars" id="hud-wanted-stars">
+              <span class="wanted-star">★</span>
+              <span class="wanted-star">★</span>
+              <span class="wanted-star">★</span>
+              <span class="wanted-star">★</span>
+              <span class="wanted-star">★</span>
+            </div>
+            <div class="wanted-status" id="hud-wanted-status">PCPD FAHNDUNG</div>
+          </div>
+        </div>
+
+        <div class="hud-bottom-center">
+          <div id="hud-kitt-subtitle" class="kitt-subtitle hidden" aria-live="polite">
+            <div class="kitt-subtitle-header">
+              <span class="kitt-voice-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+              <span id="hud-kitt-speaker" class="kitt-subtitle-speaker">K.I.T.T. · KI</span>
+            </div>
+            <div id="hud-kitt-text" class="kitt-subtitle-text"></div>
+          </div>
+          <div id="hud-prompt" class="interact-prompt hidden"></div>
+        </div>
+
+        <div class="hud-bottom-right">
+          <div id="hud-speed-box" class="speed-box hidden">
+            <span id="hud-speed-value" class="speed-value">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+          <div class="controls-hint" id="hud-controls-hint">
+            [WASD] Laufen · [Shift] Sprint · [Leertaste] Springen · [V] Kamera · [M] Synth · [Esc] Pause
+          </div>
+        </div>
+
+        <div id="hud-order-ticket" class="order-ticket hidden" aria-live="polite">
+          <div class="order-ticket-header">
+            <span class="order-ticket-badge">🍔 BAZOOKA BON</span>
+            <span id="hud-order-progress" class="order-ticket-progress">1 / 3</span>
+          </div>
+          <div id="hud-order-name" class="order-ticket-name">Classic Bazooka</div>
+          <div id="hud-order-layers" class="order-ticket-layers"></div>
+        </div>
+
+        <div id="hud-police-banner" class="police-banner hidden" aria-live="assertive">
+          <div id="hud-police-banner-title" class="police-banner-title">VERHAFTET</div>
+          <div id="hud-police-banner-sub" class="police-banner-sub"></div>
+        </div>
+      </div>
+
+      <!-- Start / Pause Overlay -->
+      <div id="overlay" class="overlay">
+        <div class="overlay-card">
+          <div class="overlay-eyebrow">MIAMI COAST · GOLDEN HOUR 1986</div>
+          <h1 class="overlay-title">PALM CITY <span>'86</span></h1>
+          <p class="overlay-subtitle" id="overlay-subtitle">
+            Erkunde den sonnengetränkten Ocean Drive kurz nach dem Sommerregen.
+          </p>
+
+          <!-- Player Switcher & Save States -->
+          <div class="profile-section" aria-label="Spieler wechseln">
+            <div class="profile-section-label">SPIELER WECHSELN &amp; SPIELERSTAND</div>
+            <div id="overlay-profiles" class="profile-grid"></div>
+            <div class="profile-rename-row">
+              <label class="profile-rename-label" for="profile-rename-input">Name:</label>
+              <input
+                id="profile-rename-input"
+                class="profile-rename-input"
+                type="text"
+                maxlength="20"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="Spielername..."
+              />
+              <button id="profile-rename-btn" class="profile-rename-btn" type="button">
+                Umbenennen
+              </button>
+            </div>
+          </div>
+
+          <div class="overlay-actions">
+            <button id="start-btn" class="neon-btn" type="button">
+              SPIEL STARTEN
+            </button>
+            <button id="vr-btn" class="vr-btn hidden" type="button">
+              🥽 IN VR STARTEN
+            </button>
+            <button id="reset-save-btn" class="reset-save-btn" type="button">
+              ↺ Spielstand zurücksetzen (Start bei 0)
+            </button>
+          </div>
+
+          <div class="controls-grid">
+            <div><kbd>W A S D</kbd><span>Bewegen / Fahren</span></div>
+            <div><kbd>Maus</kbd><span>Umsehen</span></div>
+            <div><kbd>Shift</kbd><span>Sprinten / Turbo-Boost / Zeitsprung</span></div>
+            <div><kbd>Leertaste</kbd><span>Springen / Handbremse</span></div>
+            <div><kbd>F</kbd> / <kbd>E</kbd><span>Interagieren / Einkaufen</span></div>
+            <div><kbd>LMB</kbd> / <kbd>1-6</kbd><span>Waffe abfeuern / wechseln</span></div>
+            <div><kbd>V</kbd><span>1. / 3. Person</span></div>
+            <div><kbd>M</kbd><span>80er-Synth An / Aus</span></div>
+            <div><kbd>Alt + D</kbd><span>Dev-Panel</span></div>
+            <div><kbd>Esc</kbd><span>Pause-Menü</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Safe Space Save / Status Toast -->
+      <div id="safespace-toast" class="safespace-toast hidden" aria-live="polite"></div>
+
+      <!-- Safe Space Wardrobe / Weapons Cabinet Panel (Left-Docked so 3D Mirror stays unobstructed) -->
+      <aside id="safespace-panel" class="safespace-panel hidden" aria-label="Safe Space Menü">
+        <div class="safespace-header">
+          <div>
+            <div id="safespace-panel-title" class="safespace-title">KLEIDERSCHRANK</div>
+            <div id="safespace-panel-subtitle" class="safespace-subtitle">Zimmer 301 · Live-Spiegelansicht</div>
+          </div>
+          <button id="safespace-panel-close" class="dev-close-btn" type="button" aria-label="Schließen">×</button>
+        </div>
+        <div id="safespace-panel-body" class="safespace-body"></div>
+        <div id="safespace-panel-footer" class="safespace-footer"></div>
+      </aside>
+
+      <!-- Safe Space GTA News TV Remote Bar -->
+      <div id="safespace-tv-bar" class="safespace-tv-bar hidden" aria-label="Fernseher Steuerung">
+        <div class="safespace-tv-info">
+          <span class="safespace-tv-badge">● LIVE</span>
+          <div>
+            <div id="safespace-tv-title" class="safespace-tv-title">PCN 86 — ABENDNACHRICHTEN</div>
+            <div id="safespace-tv-subtitle" class="safespace-tv-sub">Live vom Ocean Drive</div>
+          </div>
+        </div>
+        <div class="safespace-tv-actions">
+          <button id="safespace-tv-prev" class="ss-secondary-btn" type="button">◀ Zurück [A]</button>
+          <button id="safespace-tv-next" class="ss-secondary-btn" type="button">Weiter [D] ▶</button>
+          <button id="safespace-tv-close" class="ss-primary-btn ss-compact-btn" type="button">Aufstehen [Esc]</button>
+        </div>
+      </div>
+
+      <!-- Dev Crosshair (for target coordinates) -->
+      <div id="dev-crosshair" class="dev-crosshair hidden" aria-hidden="true"></div>
+
+      <!-- World Coordinates HUD (toggled via Dev-Panel) -->
+      <div id="dev-coords-hud" class="dev-coords-hud hidden">
+        <div id="dev-hud-perf-row" class="dev-coords-row hidden">
+          <span class="dev-coords-tag dev-coords-tag-perf">PERF</span>
+          <span id="dev-hud-perf" class="dev-coords-val">—</span>
+        </div>
+        <div id="dev-hud-pos-row" class="dev-coords-row">
+          <span class="dev-coords-tag">POS</span>
+          <span id="dev-hud-pos" class="dev-coords-val">X 0.0 · Y 0.0 · Z 0.0</span>
+        </div>
+        <div id="dev-hud-target-row" class="dev-coords-row hidden">
+          <span class="dev-coords-tag dev-coords-tag-target">ZIEL</span>
+          <span id="dev-hud-target" class="dev-coords-val">—</span>
+        </div>
+        <div id="dev-hud-meta-row" class="dev-coords-meta">
+          <span id="dev-hud-heading">N (-Z) · 0°</span>
+          <span class="dev-coords-sep">·</span>
+          <span id="dev-hud-location">Ocean Drive</span>
+        </div>
+      </div>
+
+      <!-- Dev Panel (Alt + D) -->
+      <aside id="dev-panel" class="dev-panel hidden" aria-label="Dev-Panel">
+        <div class="dev-panel-header">
+          <div class="dev-panel-title-group">
+            <span class="dev-panel-title">DEV-PANEL</span>
+            <kbd class="dev-kbd">Alt + D</kbd>
+          </div>
+          <button id="dev-panel-close" class="dev-close-btn" type="button" aria-label="Dev-Panel schließen">
+            ×
+          </button>
+        </div>
+
+        <div class="dev-section">
+          <div class="dev-section-label">Anzeige</div>
+          <label class="dev-toggle-row" for="dev-toggle-perf">
+            <span>Performance-HUD (FPS / Draw-Calls)</span>
+            <input id="dev-toggle-perf" class="dev-checkbox" type="checkbox" />
+          </label>
+          <label class="dev-toggle-row" for="dev-toggle-coords">
+            <span>Weltkoordinaten einblenden</span>
+            <input id="dev-toggle-coords" class="dev-checkbox" type="checkbox" />
+          </label>
+          <label class="dev-toggle-row" for="dev-toggle-target">
+            <span>Blickpunkt (Fadenkreuz) anzeigen</span>
+            <input id="dev-toggle-target" class="dev-checkbox" type="checkbox" />
+          </label>
+          <div class="dev-actions">
+            <button id="dev-vr-quality-btn" class="dev-btn dev-btn-secondary" type="button">
+              VR-Grafik wechseln ([R3])
+            </button>
+          </div>
+        </div>
+
+        <div class="dev-section">
+          <div class="dev-section-label">Spieler-Bargeld</div>
+          <div class="dev-money-row">
+            <span class="dev-money-prefix">$</span>
+            <input
+              id="dev-money-input"
+              class="dev-money-input"
+              type="number"
+              min="0"
+              max="9999999"
+              step="50"
+              value="500"
+              aria-label="Bargeld festlegen"
+            />
+            <button id="dev-money-apply" class="dev-btn dev-money-apply-btn" type="button">
+              Setzen
+            </button>
+          </div>
+          <div class="dev-money-presets">
+            <button id="dev-money-zero" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">$0</button>
+            <button id="dev-money-plus500" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">+$500</button>
+            <button id="dev-money-plus5000" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">+$5.000</button>
+          </div>
+          <button
+            id="dev-grant-arsenal"
+            class="dev-btn"
+            type="button"
+            style="width: 100%; margin-top: 8px;"
+          >
+            🔫 Alle Waffen + Munition &amp; $50.000
+          </button>
+        </div>
+
+        <div class="dev-section">
+          <div class="dev-section-label">Aktuelle Koordinaten</div>
+          <div class="dev-readout">
+            <div class="dev-readout-line">
+              <span class="dev-readout-key">Position</span>
+              <span id="dev-panel-pos" class="dev-readout-val">x: 0.0, y: 0.0, z: 0.0</span>
+            </div>
+            <div class="dev-readout-line">
+              <span class="dev-readout-key">Blickpunkt</span>
+              <span id="dev-panel-target" class="dev-readout-val">—</span>
+            </div>
+            <div class="dev-readout-line">
+              <span class="dev-readout-key">Richtung</span>
+              <span id="dev-panel-heading" class="dev-readout-val">Norden (-Z) · 0°</span>
+            </div>
+            <div class="dev-readout-line">
+              <span class="dev-readout-key">Zone / Block</span>
+              <span id="dev-panel-location" class="dev-readout-val">Ocean Drive</span>
+            </div>
+            <div class="dev-readout-line">
+              <span class="dev-readout-key">Performance</span>
+              <span id="dev-panel-perf" class="dev-readout-val">—</span>
+            </div>
+            <div class="dev-readout-line">
+              <span class="dev-readout-key">Portal-Culling</span>
+              <span id="dev-panel-culling" class="dev-readout-val">—</span>
+            </div>
+            <div class="dev-readout-line">
+              <span class="dev-readout-key">Bezirks-LOD</span>
+              <span id="dev-panel-detaillod" class="dev-readout-val">—</span>
+            </div>
+            <div class="dev-readout-line">
+              <span class="dev-readout-key">NPC-LOD</span>
+              <span id="dev-panel-npclod" class="dev-readout-val">—</span>
+            </div>
+            <div class="dev-readout-line">
+              <span class="dev-readout-key">VR-Skalierung</span>
+              <span id="dev-panel-vrscale" class="dev-readout-val">—</span>
+            </div>
+          </div>
+
+          <div class="dev-actions">
+            <button id="dev-copy-pos" class="dev-btn" type="button">Position kopieren</button>
+            <button id="dev-copy-target" class="dev-btn dev-btn-secondary" type="button">Blickpunkt kopieren</button>
+          </div>
+          <div id="dev-copy-status" class="dev-copy-status" aria-live="polite"></div>
+        </div>
+
+        <div class="dev-section">
+          <div class="dev-section-label">Geometrie-Audit (Z-Fighting &amp; Shadow)</div>
+          <div class="dev-actions">
+            <button id="dev-audit-run" class="dev-btn" type="button">Geometrie prüfen</button>
+            <button id="dev-audit-copy" class="dev-btn dev-btn-secondary" type="button" disabled>
+              Bericht kopieren
+            </button>
+          </div>
+          <label class="dev-toggle-row" for="dev-toggle-audit-markers">
+            <span>3D-Marker an Fundstellen zeigen</span>
+            <input id="dev-toggle-audit-markers" class="dev-checkbox" type="checkbox" checked />
+          </label>
+          <div id="dev-audit-summary" class="dev-audit-summary hidden"></div>
+          <div id="dev-audit-list" class="dev-audit-list hidden" role="list"></div>
+        </div>
+
+        <div class="dev-axis-legend">
+          <span><strong>+X</strong> Osten (Meer)</span>
+          <span><strong>-X</strong> Westen</span>
+          <span><strong>-Z</strong> Norden</span>
+          <span><strong>+Z</strong> Süden</span>
+          <span><strong>+Y</strong> Höhe</span>
+        </div>
+      </aside>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

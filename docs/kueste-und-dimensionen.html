@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hafen, Villa &amp; Dimensionen — PALM CITY '86</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">'86</span>
+        PALM CITY '86
+      </a>
+      <nav class="nav-links" aria-label="Hauptnavigation">
+        <a href="index.html">Übersicht</a>
+        <a href="stadt-und-laeden.html">Stadt, Hotels &amp; Läden</a>
+        <a href="kueste-und-dimensionen.html" class="active">Hafen, Villa &amp; Dimensionen</a>
+        <a href="fahrzeuge-und-polizei.html">Fahrzeuge &amp; Polizei</a>
+        <a href="gameplay-vr-audio.html">Systeme, VR &amp; Steuerung</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-kicker">Kapitel 2 · Küstenerweiterungen &amp; 3 Bonus-Dimensionen</span>
+      <h1>Hafen, Cliffside Villa &amp; Spezial-Dimensionen</h1>
+      <p>
+        Weit über die vier Innenstadt-Blöcke hinaus erstreckt sich Palm City '86 nach Norden in den großen
+        <strong>Palm Harbor</strong>, nach Süden entlang der Steilküste bis zur <strong>Cliffside Villa</strong>
+        und eröffnet über Geheimwege, den <strong>DeLorean</strong> und den <strong>Weltraumlift</strong>
+        drei völlig eigene Dimensionen: <strong>The Backrooms</strong>, die <strong>Kreidezeit</strong> und den
+        <strong>Geostationären Orbit</strong>.
+      </p>
+    </section>
+
+    <nav class="toc-bar" aria-label="Abschnitte auf dieser Seite">
+      <strong>Sprungmarken:</strong>
+      <a href="#harbor">Palm Harbor &amp; Auto-Export</a>
+      <a href="#cliffside">Cliffside Villa &amp; Felsküste</a>
+      <a href="#backrooms">The Backrooms (Level 0)</a>
+      <a href="#kreidezeit">Kreidezeit / Dinosaurier</a>
+      <a href="#weltraumlift">Weltraumlift &amp; Raumstation GEO-1</a>
+    </nav>
+
+    <!-- 1. Palm Harbor -->
+    <section class="section" id="harbor">
+      <div class="section-header">
+        <h2>Palm Harbor (Marina &amp; Vice Frachthafen)</h2>
+        <span class="section-loc">Nordküste · z ∈ [-466, -126]</span>
+      </div>
+
+      <div class="card-grid-2">
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-cyan">Palm Bay Marina</span>
+            <span class="badge badge-gold">10 Steuerbare Schiffe</span>
+          </div>
+          <h3>Marina, Frachthafen &amp; Leuchtturm</h3>
+          <ul>
+            <li><strong>Palm Bay Marina (<code>z ∈ [-306, -126]</code>):</strong> Promenade mit Flaggenmasten und sitzbaren Bänken, zweistöckige Capitaneria (<em>PALM MARINA</em>) mit Aussichtsterrasse, Süd-Hakenmole, 74 m Hauptpier und 3 begehbare Schwimmpontons.</li>
+            <li><strong>Vice Frachthafen (<code>z ∈ [-466, -306]</code>):</strong> Durch Fingerpier getrennt, Wachhäuschen mit Schranke, 2 schienengebundene Container-Portalkräne, Containerhof, Zugmaschinen, Gabelstapler und Frachthalle „Terminal 4“.</li>
+            <li><strong>Außenmole &amp; Leuchtturm (<em>Faro di Palm Harbor</em>):</strong> Über 215 m lange Betonmole mit ~32 m hohem rot-weißem Leuchtturm, Wärterhaus und rotierender Fresnel-Linse (zwei rote Lichtkegel über dem Meer).</li>
+            <li><strong>Begehbare Großschiffe:</strong> Die 44-m-Superyacht <strong>MY Palm Royale</strong> (3 begehbare Teak-Decks, Badeplattform mit Jet-Ski, Nassbar, Bug-Jacuzzi, Helipad) sowie das 78-m-Containerschiff <strong>MV Atlantic Star</strong> – beide komplett frei steuerbar!</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-pink">Vice Auto-Export</span>
+            <span class="badge badge-green">$750 – $2.200</span>
+          </div>
+          <h3>Auto-Export bei Hehler Enzo &amp; Schifffahrt</h3>
+          <ul>
+            <li><strong>Autos verkaufen (<code>x=88, z=-382</code>):</strong> Mit einem geklauten Fahrzeug auf die gelb-schwarze Ladezone am Schmuggelcontainer fahren, auf ≤ 18 km/h abbremsen und <kbd>F</kbd> drücken.</li>
+            <li><strong>Regeln:</strong> Auszahlung richtet sich nach Fahrzeugzustand (<code>35 % + 65 % × HP/100</code>, min. $150). Fahrräder, <strong>DeLorean</strong> und <strong>K.I.T.T.</strong> sind unverkäuflich. Bei aktiver Fahndung + Polizei-Sichtlinie (&lt; 58 m) lehnt Enzo ab („Zu heiß!“).</li>
+            <li><strong>Flotte übernehmen (<kbd>F</kbd>):</strong> 6 80er-Motoryachten (bis 31 m/s), 2 Segelschiffe (<em>SY Mistral '86</em>, <em>SY Paradiso</em>), <em>MY Palm Royale</em> und <em>MV Atlantic Star</em> mit <kbd>WASD</kbd> steuern, <kbd>Leertaste</kbd> bremsen, <kbd>Shift</kbd> Schiffshorn.</li>
+          </ul>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Fahrzeugklasse (100 % HP)</th><th>Export-Erlös</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Standardwagen / Limousine</td><td><strong>$750</strong></td></tr>
+                <tr><td>Starlight / Harbor Coupe</td><td><strong>$900</strong></td></tr>
+                <tr><td>Geklauter PCPD-Streifenwagen</td><td><strong>$1.200</strong></td></tr>
+                <tr><td>Fleetwood Bounder '86 (RV)</td><td><strong>$1.500</strong></td></tr>
+                <tr><td>Sportwagen (Cheetah, Infernus, Stinger GT)</td><td><strong>$1.650</strong></td></tr>
+                <tr><td>Tesla Cybertruck</td><td><strong>$2.200</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Cliffside Villa -->
+    <section class="section" id="cliffside">
+      <div class="section-header">
+        <h2>Cliffside Villa &amp; Südliche Felsküste (Safehouse #3)</h2>
+        <span class="section-loc">Südküste · z ∈ [242, 626], Höhe y = 8,20 → 17,64 m</span>
+      </div>
+      <div class="card-grid-2">
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-gold">Miete: $5.000</span>
+            <span class="badge badge-cyan">Infinity-Pool</span>
+            <span class="badge badge-pink">Privat-Yacht</span>
+          </div>
+          <h3>Eigenschaften &amp; Architektur</h3>
+          <ul>
+            <li><strong>Küstenstraße &amp; Kap:</strong> Ab <code>z=242</code> geht Palm Beach in eine geschichtete Felsküste über; die zweispurige Küstenstraße steigt bis zur Kap-Wendeschleife (<code>z=548..588</code>) mit Aussichtsbank.</li>
+            <li><strong>Luxus-Anwesen (2 Etagen):</strong> Sichtbeton, Carrara-Marmor, Holzlamellen-Oberlicht, Schiefer-Vorplatz mit <strong>4 markierten Stellplätzen</strong>, überdachte Lanai und Teakholz-Sonnendeck mit Gas-Feuerstelle.</li>
+            <li><strong>Schwimmbarer Infinity-Pool &amp; Whirlpool:</strong> 1,52 m tiefer Pool auf <code>y=8,24 m</code> mit nahtloser Schwimm-Physik (Desktop &amp; VR) und integriertem Jacuzzi.</li>
+            <li><strong>Klippentreppe &amp; Privater Bootssteg:</strong> Travertin-Treppe über Aussichtsterrasse hinunter zum 28-m-Privatsteg mit der 26,5 m langen, begehbaren &amp; steuerbaren Sportfly-Yacht <strong>MY Cliffside Horizon</strong> (19,5 m/s).</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-green">Fahrzeug-Speicherung</span>
+            <span class="badge badge-purple">VR-Tresorwählscheibe</span>
+          </div>
+          <h3>Was der Spieler hier tun kann</h3>
+          <ul>
+            <li><strong>Mieten (<kbd>F</kbd> an Gegensprechanlage):</strong> Kostet <strong>$5.000</strong> (setzt Zimmer-301-Schlüssel voraus). Öffnet Pivot-Haustür, Pooldeck-Tor und schaltet den champagner-silbernen <strong>Stinger GT '86</strong> frei.</li>
+            <li><strong>Bis zu 3 eigene Autos speichern:</strong> Auf Stellplätzen 1–3 abgestellte Fahrzeuge (inkl. Pay-'n'-Spray-Lackierung) werden dauerhaft im Spielerprofil gespeichert.</li>
+            <li><strong>Erdgeschoss:</strong> Designer-Küche &amp; Espresso-Bar (Vollheilung ♥ 100), PCN-86-Heimkino, Büro mit <strong>Wandtresor (+$750</strong>, in VR mit echter Dreh-Kombination <code>19-86-07</code>) und begehbare <strong>Panzerglas-Waffenkammer</strong>.</li>
+            <li><strong>1. Obergeschoss:</strong> Master Suite mit <strong>Speicherbett</strong>, Spa-Bad, umlaufender Glas-Panoramabalkon und begehbarer <strong>Kleiderschrank mit Echtzeit-Spiegel</strong>.</li>
+            <li><strong>Außenbereich:</strong> Gas-Feuerstelle anzünden/löschen, im Jacuzzi entspannen (♥ 100), Sonnenliegen nutzen oder mit <em>MY Cliffside Horizon</em> in See stechen.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Backrooms -->
+    <section class="section" id="backrooms">
+      <div class="section-header">
+        <h2>The Backrooms (Level 0)</h2>
+        <span class="section-loc">Zugang: The Georgian Hotel · 2. Stock, Süd-Korridor</span>
+      </div>
+      <div class="card-grid-2">
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-gold">Geheime Dimension</span>
+            <span class="badge badge-purple">Nicht-euklidisch</span>
+          </div>
+          <h3>Zugang &amp; Atmosphäre</h3>
+          <ul>
+            <li><strong>Nahtloser Übergang:</strong> Im <em>The Georgian Hotel</em> per Aufzug in den 2. Stock fahren, den gelb tapezierten Südkorridor entlanglaufen und um die <strong>90°-L-Ecke nach Westen</strong> biegen — ohne Ladebildschirm befindet man sich in Level 0; die Hotelaufzüge hinter einem sind verschwunden.</li>
+            <li><strong>Labyrinth:</strong> <code>145 m × 145 m</code> großes prozedurales Raster (29×29 Zellen, 44 verbundene Räume mit Schleifenkorridoren), feuchter beigefarbener Teppich, gemusterte gelbe Tapete, flackernde Leuchtstoffpanels, gelbbrauner Nebel und konstantes 60/120/240-Hz-Brummen.</li>
+            <li><strong>System-Effekte:</strong> Die Minimap zeigt nur noch Rauschen (<em>KEIN SIGNAL · LEVEL 0</em>); Polizei, Fahndung und Fahrzeuge sind deaktiviert.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="badge-row"><span class="badge badge-cyan">Überleben &amp; Ausweg</span></div>
+          <h3>Was der Spieler hier tun kann</h3>
+          <ul>
+            <li><strong>Erkunden ohne Monster:</strong> Es gibt bewusst keine feindlichen Entitäten — die Spannung entsteht rein durch Atmosphäre, Lichtflackern und Orientierungsverlust.</li>
+            <li><strong>Flucht nach 60 Sekunden:</strong> Exakt <strong>60 s</strong> nach dem Betreten materialisieren sich in einer nahen offenen Zelle (6–18 m entfernt) die <strong>Zwillings-Messingaufzüge</strong> mit goldenem Indikatorlicht.</li>
+            <li><strong>Rückkehr (<kbd>F</kbd>):</strong> Über den Aufzug kehrt man direkt in die Lobby von <em>The Georgian Hotel</em> (1986) zurück.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Kreidezeit -->
+    <section class="section" id="kreidezeit">
+      <div class="section-header">
+        <h2>Kreidezeit — Dinosaurier-Zeitreise (66 Mio. v. Chr.)</h2>
+        <span class="section-loc">Zugang: DeLorean DMC-12 @ 88 MPH + Shift</span>
+      </div>
+      <div class="card-grid-2">
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-green">Zeitreise</span>
+            <span class="badge badge-gold">+$250 pro Sprung</span>
+            <span class="badge badge-pink">T-Rex-Jagd</span>
+          </div>
+          <h3>Zeitsprung &amp; Urzeit-Landschaft</h3>
+          <ul>
+            <li><strong>Voraussetzung:</strong> DeLorean DMC-12 am Ocean Drive (<code>z=-12</code>) muss <strong>100 % HP</strong> haben (sonst erst an der Motorhaube <kbd>F</kbd> reparieren) und Bodenkontakt besitzen.</li>
+            <li><strong>Auslösen:</strong> Auf <strong>88 MPH</strong> (~149 km/h, brennende Reifenspuren + blaue Blitze) beschleunigen und <kbd>Shift</kbd> (oder VR-Button <code>88 MPH</code>) drücken → Zeitsprung, <strong>+$250 Bonus</strong>, Fahndung gelöscht, 60 s Flux-Ladezeit.</li>
+            <li><strong>352×352 m Urzeit-Becken:</strong> Glatte <em>Urzeit-Steppe</em> (Start-/Landepiste), zentrales <em>Wasserloch</em> mit Palmfarnen, dichter <em>Urwald</em>, Bergketten und ein rauchender <strong>Vulkan</strong> am Horizont.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="badge-row"><span class="badge badge-green">Dinosaurier &amp; Rückkehr</span></div>
+          <h3>Dinosaurier &amp; Handlungsmöglichkeiten</h3>
+          <ul>
+            <li><strong>Friedliche Herden:</strong> 3 <em>Brachiosaurus</em> (Trinkzyklus am Wasserloch), 3 <em>Triceratops</em>, 2 <em>Stegosaurus</em> sowie fliehende Herden aus 6 <em>Gallimimus</em> &amp; 4 <em>Parasaurolophus</em>.</li>
+            <li><strong>T-Rex-Begegnung:</strong> Nach 30 s bricht ein <strong>T-Rex</strong> brüllend aus dem Urwald hervor und jagt Spieler &amp; DeLorean <strong>2 Minuten</strong> lang (8,6 m/s, roter Blip auf Minimap). Ein Biss verursacht 28 HP Spielerschaden bzw. 24 % DeLorean-Schaden (min. 15 % HP, kein Softlock). Danach trinkt er 60 s am Wasserloch.</li>
+            <li><strong>Erkunden &amp; Reparieren:</strong> Aussteigen (<kbd>F</kbd>), Dinos beobachten, dem T-Rex entkommen und bei Schäden den DeLorean an der Motorhaube reparieren (Dinos sind gegen Waffen unverwundbar).</li>
+            <li><strong>Rückkehr nach 1986:</strong> Nach 60 s Flux-Aufladung + 100 % HP auf der Steppen-Piste erneut auf <strong>88 MPH + <kbd>Shift</kbd></strong> → Rückkehr nach Palm City + weitere <strong>+$250</strong>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Weltraumlift & Orbit -->
+    <section class="section" id="weltraumlift">
+      <div class="section-header">
+        <h2>Weltraumlift (PALM ORBITAL) &amp; Raumstation GEO-1</h2>
+        <span class="section-loc">Westende Sunset Blvd (x ∈ [-214, -126]) → Orbit (35.786 km)</span>
+      </div>
+      <div class="card-grid-2">
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-purple">Geostationärer Orbit</span>
+            <span class="badge badge-cyan">Zero-G EVA</span>
+            <span class="badge badge-gold">Raumanzug EMU-86</span>
+          </div>
+          <h3>Bodenstation &amp; Raumstation GEO-1</h3>
+          <ul>
+            <li><strong>Bodenstation <em>PALM ORBITAL</em>:</strong> 3-stufige Sci-Fi-Ankerfestung mit 4 Stabilisator-Armen, 680 m hohem Plasma-Tether, Terminal-Monitoren und einer 4,8×4,8 m Panorama-Liftkapsel mit Glasboden.</li>
+            <li><strong>12-Sekunden-Aufstieg:</strong> Mit <kbd>F</kbd> starten — während der Fahrt blickt man durch den Glasboden auf das leuchtende Palm City, die Wolken und die gekrümmte Erde.</li>
+            <li><strong>4 Innenmodule (101 kPa):</strong> <em>Ankunfts-Hub</em> (Rückfahrt-Konsole), <em>Panorama-Deck</em> mit begehbarem Glasboden über der Erde, <em>Raumanzug-Kammer</em> (3D-EMU-86) und <em>Dekompressionsschleuse</em>.</li>
+            <li><strong>Außenbereich:</strong> Außensteg mit goldenen Handläufen, Gegengewichts-Ring mit Antennenmast und 4 gewaltige Solarflügel.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="badge-row"><span class="badge badge-pink">Schwerelosigkeit &amp; EVA</span></div>
+          <h3>Was der Spieler im Orbit tun kann</h3>
+          <ul>
+            <li><strong>Raumanzug anlegen (<kbd>F</kbd>):</strong> In der Raumanzug-Kammer den EMU-86 anziehen (Pflicht vor Dekompression; Ablegen nur bei 101 kPa).</li>
+            <li><strong>Dekompressionsschleuse (<kbd>F</kbd>):</strong> 3,2-s-Zyklus (<code>101 → 0 kPa</code>) schließt die Innentür und öffnet die Außenluke ins Vakuum.</li>
+            <li><strong>Schwerelosigkeit (Zero-G):</strong> Kein „Schwimmen“ im All, sondern realistische <strong>Kaltgas-Steuerdüsen (RCS)</strong> mit <kbd>WASD</kbd>, <kbd>Leertaste</kbd> (hoch) &amp; <kbd>Shift</kbd> (runter) inkl. sanftem Trägheitsgleiten (Sicherheitsleine bei 102 m Radius).</li>
+            <li><strong>Physikalisches Abstoßen:</strong> Nahe einer Stationswand oder Solarfläche mit <kbd>Leertaste</kbd> (Desktop) bzw. <strong>echter Handbewegung in VR</strong> (<code>VrZeroGPushOff</code>) per Newtonschem Rückstoß abstoßen.</li>
+            <li><strong>Rückkehr zur Erde:</strong> Schleuse wieder unter Druck setzen (3,2 s), zurück in den Ankunfts-Hub und an der Konsole <kbd>F</kbd> drücken (12 s Abstieg).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <nav class="footer-nav" aria-label="Seitennavigation">
+      <a class="btn-nav" href="stadt-und-laeden.html">← Zurück: Stadt, Hotels &amp; Läden</a>
+      <a class="btn-nav" href="fahrzeuge-und-polizei.html">Weiter: Fahrzeuge &amp; Polizei →</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    PALM CITY '86 — Kapitel 2: Hafen, Cliffside Villa &amp; Spezial-Dimensionen
+  </footer>
+</body>
+</html>

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Systeme, VR &amp; Steuerung — PALM CITY '86</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">'86</span>
+        PALM CITY '86
+      </a>
+      <nav class="nav-links" aria-label="Hauptnavigation">
+        <a href="index.html">Übersicht</a>
+        <a href="stadt-und-laeden.html">Stadt, Hotels &amp; Läden</a>
+        <a href="kueste-und-dimensionen.html">Hafen, Villa &amp; Dimensionen</a>
+        <a href="fahrzeuge-und-polizei.html">Fahrzeuge &amp; Polizei</a>
+        <a href="gameplay-vr-audio.html" class="active">Systeme, VR &amp; Steuerung</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-kicker">Kapitel 4 · Kampf, Wirtschaft, Meta Quest 3 VR, 3D-Audio &amp; Tasten</span>
+      <h1>Spielsysteme, VR-Hands-On, Audio &amp; Steuerung</h1>
+      <p>
+        Hier findest du das komplette <strong>Waffen- und Outfit-System</strong>, alle <strong>Einnahmequellen</strong>,
+        die <strong>Meta-Quest-3-WebXR-Implementierung</strong> mit Körper-Holstern, Cockpit-Lenkung und
+        9 Hands-On-Interaktionen, das <strong>3D-HRTF-Audio- &amp; PCN-86-TV-System</strong> sowie die
+        vollständige Steuerungs-Referenz für Desktop und VR.
+      </p>
+    </section>
+
+    <nav class="toc-bar" aria-label="Abschnitte auf dieser Seite">
+      <strong>Sprungmarken:</strong>
+      <a href="#waffen">Waffen, Kampf &amp; Outfits</a>
+      <a href="#wirtschaft">Wirtschaft, Profile &amp; DevPanel</a>
+      <a href="#vr">Meta Quest 3 VR-System</a>
+      <a href="#audio">3D-Audio, Radio, TV &amp; HUD</a>
+      <a href="#steuerung">Steuerung (Desktop &amp; VR)</a>
+    </nav>
+
+    <!-- 1. Waffen & Outfits -->
+    <section class="section" id="waffen">
+      <div class="section-header">
+        <h2>Waffenarsenal, Kampf, Greifen &amp; Outfits</h2>
+        <span class="section-loc">PlayerLoadout · WeaponCombat · RagdollSystem</span>
+      </div>
+
+      <div class="card-grid-2">
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-pink">6 Slots (1–6)</span>
+            <span class="badge badge-gold">Waffenschrank</span>
+          </div>
+          <h3>Waffen &amp; Munitionspreise</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Slot</th><th>Waffe</th><th>Kaufpreis</th><th>Munition</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><kbd>1</kbd></td><td><strong>Unbewaffnet</strong> (Greifen/Werfen)</td><td>Frei</td><td>—</td></tr>
+                <tr><td><kbd>2</kbd></td><td><strong>Palm-City-Schläger</strong> (Nahkampf)</td><td>$120</td><td>—</td></tr>
+                <tr><td><kbd>3</kbd></td><td><strong>9mm Vice-Pistole</strong> (36 Schuss)</td><td>$250</td><td>$35 / 24</td></tr>
+                <tr><td><kbd>4</kbd></td><td><strong>Mac-10 MP</strong> (90 Schuss)</td><td>$480</td><td>$55 / 45</td></tr>
+                <tr><td><kbd>5</kbd></td><td><strong>Pumpgun 870</strong> (24 Schuss, 4 Pellets)</td><td>$650</td><td>$60 / 12</td></tr>
+                <tr><td><kbd>6</kbd></td><td><strong>Carbine '86 Sturmgewehr</strong> (90 Schuss)</td><td>$950</td><td>$75 / 45</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-cyan">9 Outfits + Editor</span>
+            <span class="badge badge-green">Greifen &amp; Ragdolls</span>
+          </div>
+          <h3>Körper, Interaktion &amp; Physik</h3>
+          <ul>
+            <li><strong>Outfits &amp; Charakter-Editor:</strong> 9 Presets (<em>Skid Row Streuner</em>, <em>Ocean Drive Classic/Glam</em>, <em>Neon Vice '86</em>, <em>Miami Vice Pastell</em>, <em>Sunset Streetwear</em>, <em>Midnight Syndicate</em>, <em>Palm Beach Surfer</em>, <em>Hotel-Pate '86</em>) + freier Editor (Körpertyp, Kleidung, Muster, Frisur, Brille, Bart, Cap, Uhr) im Echtzeit-Spiegel.</li>
+            <li><strong>Desktop-Greifen &amp; Werfen:</strong> Unbewaffnet (<kbd>1</kbd>) zeigt ein Cyan-Ring greifbare Props (Strandbälle, Surfboards, Tennisball, Supermarkt-Artikel, Skid-Row-Props) → <kbd>LMB</kbd>/<kbd>F</kbd> aufheben, <kbd>LMB</kbd> werfen, <kbd>RMB</kbd> ablegen.</li>
+            <li><strong>Ragdolls, Schwimmen &amp; Feuerrülpser:</strong> Artikulierte 3-Punkt-Ragdolls bei Treffern/Unfällen; automatisches Schwimmen ab 1,15 m Tiefe (<kbd>Leertaste</kbd> klettert auf Piers/Yachten); <em>Napalm Wings '86</em> lösen einen flammenden <strong>Feuer-Rülpser</strong> aus.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Wirtschaft & Profile -->
+    <section class="section" id="wirtschaft">
+      <div class="section-header">
+        <h2>Wirtschaft, Einnahmequellen, Profile &amp; DevPanel</h2>
+        <span class="section-loc">GameSession · PlayerProfiles · Alt+D</span>
+      </div>
+      <div class="card-grid-2">
+        <div class="card">
+          <div class="badge-row"><span class="badge badge-green">Geld verdienen</span></div>
+          <h3>Alle Einnahmequellen im Überblick</h3>
+          <ul>
+            <li><strong>Geld-Pickups &amp; Tresor:</strong> 22 Geld-Bündel in der Stadt ($352 gesamt) + $750 einmalig im Wandtresor der Cliffside Villa.</li>
+            <li><strong>Bazooka Burger-Job:</strong> 3 Bestellungen pro Schicht ($30–$42 je Burger + $50 Schichtbonus).</li>
+            <li><strong>Club Eclipse:</strong> Tanz-Combos (bis $35), Flyer-Promo (+$120), Türsteher-Schicht (+$140) sowie nach dem Kauf ($1.500) passiver Club-Safe ($50 bis $200 alle 15 s, Limit $2.500).</li>
+            <li><strong>Vice Auto-Export (Frachthafen):</strong> $750 bis $2.200 je geklautem Fahrzeug bei Hehler Enzo.</li>
+            <li><strong>DeLorean-Zeitsprung:</strong> +$250 für jeden Sprung in die Kreidezeit und zurück.</li>
+            <li><strong>PCPD-Asservatenkammer:</strong> +$350 Schwarzgeld (+20 Schuss Munition) — löst sofort 2★ Fahndung aus.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-cyan">3 Speicher-Slots</span>
+            <span class="badge badge-gold">DevPanel (Alt+D)</span>
+          </div>
+          <h3>Spielerprofile &amp; Entwickler-Werkzeug</h3>
+          <ul>
+            <li><strong>3 unabhängige Profile (<code>localStorage</code>):</strong> <em>Rico Vega</em>, <em>Elena Cruz</em> und <em>Alex Mercer</em> — jederzeit im Pause-Menü umbenennbar, wechselbar oder einzeln zurücksetzbar.</li>
+            <li><strong>Persistenz:</strong> Speichert Geld, Outfit, Waffen/Munition, Inventar, Safehouse-Schlüssel (Hotel 301 &amp; Cliffside Villa), Club-Besitz sowie bis zu 3 auf dem Villa-Vorplatz geparkte Fahrzeuge inkl. Lackierung.</li>
+            <li><strong>DevPanel (<kbd>Alt</kbd>+<kbd>D</kbd>):</strong> Live-Weltkoordinaten &amp; Kompass, FPS/Draw-Call/LOD-Telemetrie, VR-Qualitätsmodus, Geld-Buttons, Komplett-Arsenal-Freischaltung und 3D-Geometrie-Auditor mit Teleport zu Findings.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. WebXR / Meta Quest 3 -->
+    <section class="section" id="vr">
+      <div class="section-header">
+        <h2>Meta Quest 3 / WebXR VR-System</h2>
+        <span class="section-loc">src/vr/* · 120-Hz-Interpolation · Foveated Rendering</span>
+      </div>
+
+      <div class="card-grid">
+        <div class="card">
+          <div class="badge-row"><span class="badge badge-purple">Komfort &amp; Cockpit</span></div>
+          <h3>Bewegung, Hände &amp; Cockpit-Lenkung</h3>
+          <ul>
+            <li><strong>Flüssige Bewegung:</strong> 120-Hz-Substep-Interpolation, Snap-Turn (±35°), Komfort-Vignette, 4 VR-Qualitätsmodi (<em>Auto/Ausgewogen/Performance/Scharf</em>) und <strong>Handgelenk-HUD</strong> links (Minimap, Geld/HP, Ticket, FPS).</li>
+            <li><strong>Artikulierte 3D-Hände:</strong> Trigger steuert Zeigefinger, Grip restliche Finger — beidhändiges physisches Greifen &amp; Werfen aller Props.</li>
+            <li><strong>Physisches Cockpit:</strong> 1- oder 2-Hand-Lenken am 3D-Lenkrad/Schiffssteuerrad mit Mittenrast-Haptik, antippbare Armaturenbrett-Tasten (<code>RADIO</code>, <code>SITZ</code>, <code>TURBO</code>, <code>K.I.T.T.</code>, <code>88 MPH</code>, <code>SIRENE</code>, <code>HORN</code>) und Drive-By-Schießen mit der freien Hand.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="badge-row"><span class="badge badge-pink">Körper-Holster &amp; Waffen</span></div>
+          <h3>VR-Waffen, Zwei-Hand-Zielung &amp; Nachladen</h3>
+          <ul>
+            <li><strong>5 Körper-Holster:</strong> Pistole, Mac-10, Pumpgun, Sturmgewehr und Schläger an Hüfte &amp; Schulter — per Grip physisch ziehen und wieder einstecken.</li>
+            <li><strong>Zwei-Hand-Stabilisierung:</strong> Pumpgun &amp; Gewehr mit linker Hand am Vorderschaft stabilisieren (ruhigerer Laser, weniger Rückstoß); physisches Pump-Action-Durchladen.</li>
+            <li><strong>Physisches Nachladen &amp; Nahkampf:</strong> Magazin aus der Hüfttasche greifen und in den Schacht stecken; geschwindigkeitsbasierter Faustschlag, Schubsen &amp; Schläger-Schwung.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="badge-row"><span class="badge badge-gold">9 Hands-On-Interaktionen</span></div>
+          <h3>Echte VR-Weltinteraktionen &amp; Haptik</h3>
+          <ul>
+            <li><strong>Bazooka-Grill:</strong> Patties auf heißer Platte braten, per Handgelenk wenden, Burger stapeln &amp; Service-Glocke antippen.</li>
+            <li><strong>24/7 Kasse:</strong> Produkte über den roten Barcode-Scanner ziehen &amp; 3D-Dollarschein von der Hüfte über den Tresen reichen.</li>
+            <li><strong>Villa-Tresor:</strong> Drehknopf greifen und Kombination (<code>19-86-07</code>) fühlbar einrasten.</li>
+            <li><strong>Aufzug &amp; Piano:</strong> Aufzugtaster im Hedera und 25 Piano-Tasten im Georgian direkt per Fingerspitze drücken.</li>
+            <li><strong>Fernglas, Haustiere &amp; Essen:</strong> Fernglas vor Augen → 4×-Tele-Overlay; Bello &amp; Mimi streicheln; Snacks/Drinks zum Mund führen.</li>
+            <li><strong>Schwimmen &amp; Zero-G:</strong> Physisches Brust-/Kraulschwimmen im Wasser; im Orbit per Hand von Stationswänden abstoßen.</li>
+            <li><strong>Differenzierte Haptik:</strong> Eigene Vibrationsprofile für jede Waffe, 5-Gang-Schaltstöße, Turbo-Boost, Grillbrutzeln, Tresor-Klicks und Scanner-Piepsen.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Audio, TV & HUD -->
+    <section class="section" id="audio">
+      <div class="section-header">
+        <h2>3D-Audio, Musik, PCN 86 News TV &amp; HUD</h2>
+        <span class="section-loc">Web Audio API · HRTF · Canvas-HUD</span>
+      </div>
+      <div class="card-grid-2">
+        <div class="card">
+          <h3>3D-Spatial-Audio &amp; Prozedurale Klangwelt</h3>
+          <ul>
+            <li><strong>HRTF-3D-Panner:</strong> Räumliches Audio folgt Kamera/VR-Headset — für Meeresrauschen, PCPD-Sirenen (Wail 1–2★ / Yelp 3–5★), K.I.T.T.-Cockpit-Lautsprecher, Club-Eclipse-DJ (mit Raum-Okklusion) und Zooladen (Aquarium, Wellensittiche, Neonbrummen).</li>
+            <li><strong>Dimensions-Soundscapes:</strong> Eigene Klangkulissen für Kreidezeit (Zikaden, Dinos, T-Rex-Brüllen) und Backrooms (60/120/240-Hz-Leuchtstoffbrummen).</li>
+            <li><strong>Musik &amp; Sprache:</strong> 80er-Synthwave-Loop (~96 BPM, <kbd>M</kbd>) mit automatischem Ducking bei Sprache/TV; 3 umschaltbare Club-Beat-Synthesizer; vorgenerierte deutsche K.I.T.T.-Neural-Voices.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>PCN 86 News TV, Minimap &amp; HUD</h3>
+          <ul>
+            <li><strong>PCN 86 — Palm City News:</strong> Animierter 512×384-CRT-Fernsehsender (in Zimmer 301 &amp; Cliffside Villa) mit 5 Segmenten (Abendnachrichten mit Rick Vega, Chopper-4-Verfolgung, Wetter, Werbung, Börse), Lauftext-Ticker, VHS-Umschalt-Static &amp; deutscher Sprachausgabe.</li>
+            <li><strong>Rotierende 2D-Minimap:</strong> Zeigt Straßen, Strände, Hafen, Felsküste, Schiffe (mit Bug-Spitze), Autos, Polizei inkl. Suchkegeln sowie Spezial-Modi für Kreidezeit, Backrooms (<em>KEIN SIGNAL</em>) und Raumstation GEO-1.</li>
+            <li><strong>Deutsches Neon-HUD:</strong> Geld, HP, Zone, Waffe/Munition, Tacho, Fahndungssterne, K.I.T.T.-Untertitel, Bazooka-Ticket und kontextuelle Hinweise.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Steuerung -->
+    <section class="section" id="steuerung">
+      <div class="section-header">
+        <h2>Steuerungs-Referenz (Desktop &amp; Meta Quest 3 VR)</h2>
+        <span class="section-loc">InputController · VrSystem</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Aktion</th>
+              <th>Desktop (Maus &amp; Tastatur)</th>
+              <th>Meta Quest 3 (WebXR Controller)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Bewegen / Fahren</strong></td>
+              <td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> oder Pfeiltasten</td>
+              <td>Linker Stick (Laufen/Gas) · Rechter Stick X (Snap-Turn ±35°) · Cockpit-Lenkrad greifen</td>
+            </tr>
+            <tr>
+              <td><strong>Sprinten / Spezial-Boost</strong></td>
+              <td><kbd>Shift</kbd> (Sprint · Turbo-Boost · 88 MPH · Sirene · Klingel · Schiffshorn · Zero-G runter)</td>
+              <td>Linker Trigger (Sprint) · Cockpit-Tasten (<code>TURBO</code>, <code>88 MPH</code>, <code>SIRENE</code>, <code>HORN</code>)</td>
+            </tr>
+            <tr>
+              <td><strong>Springen / Handbremse / Hoch</strong></td>
+              <td><kbd>Leertaste</kbd> (Springen · Drift · Bunny-Hop · Schiffs-Bremse · Zero-G hoch/abstoßen)</td>
+              <td><kbd>B</kbd> (Springen / Menü schließen) · Physisches Hand-Abstoßen im Orbit</td>
+            </tr>
+            <tr>
+              <td><strong>Interagieren / Einsteigen / Sitzen</strong></td>
+              <td><kbd>F</kbd> oder <kbd>E</kbd> (Shops, Aufzug, Türen, Autos/Schiffe, Reparieren, Sitzen, Speichern)</td>
+              <td><kbd>A</kbd> oder direkter physischer Kontakt (Taster, Grill, Scanner, Tresor, Streicheln)</td>
+            </tr>
+            <tr>
+              <td><strong>Waffe wählen / Schießen</strong></td>
+              <td><kbd>1</kbd>–<kbd>6</kbd> / Mausrad · <kbd>LMB</kbd> Schießen/Schlagen</td>
+              <td><kbd>X</kbd> oder per Grip aus 5 Körper-Holstern ziehen · Rechter Trigger schießen</td>
+            </tr>
+            <tr>
+              <td><strong>Greifen &amp; Werfen</strong></td>
+              <td>Slot <kbd>1</kbd> Unbewaffnet: <kbd>LMB</kbd>/<kbd>F</kbd> Greifen · <kbd>LMB</kbd> Werfen · <kbd>RMB</kbd> Ablegen</td>
+              <td>Linker / Rechter <strong>Grip</strong> (beidhändig greifen, tragen &amp; werfen)</td>
+            </tr>
+            <tr>
+              <td><strong>Kamera / Musik / Menü / Dev</strong></td>
+              <td><kbd>V</kbd> Ansicht · <kbd>M</kbd> Synth-Musik · <kbd>ESC</kbd> Pause/Profile · <kbd>Alt</kbd>+<kbd>D</kbd> DevPanel</td>
+              <td><kbd>Y</kbd> Musik · <kbd>L3</kbd> Kopf-/Controller-Richtung · <kbd>R3</kbd> VR-Qualität · Laserpointer für VR-Menü</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <nav class="footer-nav" aria-label="Seitennavigation">
+      <a class="btn-nav" href="fahrzeuge-und-polizei.html">← Zurück: Fahrzeuge &amp; Polizei</a>
+      <a class="btn-nav" href="index.html">Zurück zur Übersicht ⌂</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    PALM CITY '86 — Kapitel 4: Spielsysteme, VR, Audio &amp; Steuerung
+  </footer>
+</body>
+</html>

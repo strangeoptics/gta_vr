@@ -1,0 +1,26 @@
+{
+  "name": "palm-city-86",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:vr": "vite --mode vr --host",
+    "check": "node scripts/check-rules.mjs",
+    "audit:perf": "node scripts/check-perf-budget.mjs",
+    "audit:geometry": "node scripts/audit-geometry.mjs",
+    "check:all": "npm run check && npm run audit:perf && npm run build",
+    "generate:voices": "node scripts/generate-kitt-voices.mjs",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  }
+}

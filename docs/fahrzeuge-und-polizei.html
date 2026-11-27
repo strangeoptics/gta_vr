@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fahrzeuge &amp; Polizei — PALM CITY '86</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">'86</span>
+        PALM CITY '86
+      </a>
+      <nav class="nav-links" aria-label="Hauptnavigation">
+        <a href="index.html">Übersicht</a>
+        <a href="stadt-und-laeden.html">Stadt, Hotels &amp; Läden</a>
+        <a href="kueste-und-dimensionen.html">Hafen, Villa &amp; Dimensionen</a>
+        <a href="fahrzeuge-und-polizei.html" class="active">Fahrzeuge &amp; Polizei</a>
+        <a href="gameplay-vr-audio.html">Systeme, VR &amp; Steuerung</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-kicker">Kapitel 3 · Fuhrpark, Seefahrt, KI-Verkehr &amp; Gesetzeshüter</span>
+      <h1>Fahrzeugsystem &amp; Polizeisystem (PCPD)</h1>
+      <p>
+        Von 80er-Keil-Sportwagen, <strong>K.I.T.T.</strong> mit sprechender KI und dem zeitreisenden
+        <strong>DeLorean DMC-12</strong> über Fahrräder bis zur 44-m-Superyacht und dem 78-m-Containerschiff –
+        begleitet von einem dynamischen <strong>1–5-Sterne-Polizeisystem</strong> inklusive begehbarem
+        PCPD-Revier, Knast und Asservatenkammer.
+      </p>
+    </section>
+
+    <nav class="toc-bar" aria-label="Abschnitte auf dieser Seite">
+      <strong>Sprungmarken:</strong>
+      <a href="#fahrzeuge">Fuhrpark &amp; Ikonen</a>
+      <a href="#fahrphysik">Fahrphysik, Schaden &amp; KI-Verkehr</a>
+      <a href="#polizei">PCPD-Fahndungssystem (1–5 ★)</a>
+      <a href="#revier">Begehbares PCPD-Revier, Knast &amp; Asservaten</a>
+    </nav>
+
+    <!-- 1. Fuhrpark -->
+    <section class="section" id="fahrzeuge">
+      <div class="section-header">
+        <h2>Fuhrpark &amp; Spezialfahrzeuge</h2>
+        <span class="section-loc">Land · Fahrrad · See</span>
+      </div>
+
+      <div class="card-grid">
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-pink">Kult-Ikone</span>
+            <span class="badge badge-gold">Turbo-Boost</span>
+            <span class="badge badge-cyan">Deutsche KI-Stimme</span>
+          </div>
+          <h3>K.I.T.T. (1982 Pontiac Firebird Trans Am)</h3>
+          <ul>
+            <li><strong>Front-Scanner:</strong> 6-teiliges rotes Lauflicht (wird beim Boost schneller &amp; heller).</li>
+            <li><strong>Turbo-Boost (<kbd>Shift</kbd> / VR-Taste <code>TURBO</code>):</strong> Vertikaler Sprungimpuls + Geschwindigkeits-Schub (+7,5 m/s, 3,2 s Cooldown) mit 14 Turbinenpartikeln.</li>
+            <li><strong>Sarkastische KI-Sprachausgabe:</strong> Vorgenerierte deutsche Neural-Voice-MP3s mit Musik-Ducking &amp; Untertiteln für Einsteigen, Boost, Crash, Fahndung und Stunts.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-cyan">Zeitreise</span>
+            <span class="badge badge-gold">88 MPH</span>
+          </div>
+          <h3>DeLorean DMC-12</h3>
+          <ul>
+            <li><strong>Geschwindigkeits-VFX:</strong> Ab 80 % Tempo brennende Doppel-Reifenspuren &amp; Funken; ab 98,5 % (~88 MPH) blaue Mini-Blitze um das Fahrzeug.</li>
+            <li><strong>Fluxkompensator (<kbd>Shift</kbd> / VR <code>88 MPH</code>):</strong> Löst bei 100 % HP den Zeitsprung zwischen 1986 und der Kreidezeit aus (+$250, löscht Fahndung).</li>
+            <li><strong>Schadens-Regel:</strong> Unter 100 % HP erreicht der DeLorean keine 88 MPH → Motorhauben-Reparatur nötig.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-pink">80er Sportwagen</span>
+            <span class="badge badge-gold">Exklusiv: Stinger GT</span>
+          </div>
+          <h3>Sportwagen &amp; Straßenfahrzeuge</h3>
+          <ul>
+            <li><strong>Ocean-Drive-Klassiker:</strong> <em>Cheetah '86</em> (weiß), <em>Infernus '86</em> (flamingo-pink), <em>Stabia Spider '86</em>, <em>Harbor Coupe '85</em>.</li>
+            <li><strong>Stinger GT '86:</strong> Champagner-silberner Exklusiv-Sportwagen auf dem Vorplatz der <em>Cliffside Villa</em> (freigeschaltet nach $5.000 Miete).</li>
+            <li><strong>PCPD Cruiser '86:</strong> Vor der Polizeiwache parkend oder im Einsatz kaperbar; Dach-Blaulicht &amp; Sirene per <kbd>Shift</kbd> umschaltbar.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-purple">Spezialfahrzeuge</span>
+            <span class="badge badge-green">Elektro &amp; RV</span>
+          </div>
+          <h3>Cybertruck &amp; Fleetwood Bounder '86</h3>
+          <ul>
+            <li><strong>Tesla Cybertruck:</strong> Elektroantrieb (in VR ohne Verbrenner-Motorvibration/Schaltstöße), höchster Auto-Export-Wert ($2.200) und spezieller <em>Thermal-Runaway</em>-Batteriebrand mit blauen Lithium-Lichtbögen bei Totalschaden.</li>
+            <li><strong>Fleetwood Bounder '86:</strong> Großes 80er Class-A-Wohnmobil (8,1 m lang, 3 m hoch, Zwillingsbereifung hinten).</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-cyan">Zweirad</span>
+            <span class="badge badge-gold">Bunny-Hop &amp; Klingel</span>
+          </div>
+          <h3>Boulevard-Fahrräder (Beach Cruiser)</h3>
+          <ul>
+            <li>An den Fahrradständern der Strandpromenade (unverschlossene Räder direkt fahrbar, abgeschlossene rasseln mit Schloss-Hinweis).</li>
+            <li>Rotierende Kurbel/Pedale, einklappender Seitenständer, Kurvenneigung, Dynamolicht, Cruise (~35 km/h), Sprint (~49 km/h) + Messingklingel auf <kbd>Shift</kbd> und Bunny-Hop auf <kbd>Leertaste</kbd>.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-cyan">11 Wasserfahrzeuge</span>
+            <span class="badge badge-gold">Hafen &amp; Villa</span>
+          </div>
+          <h3>Schiffe, Yachten &amp; Frachter</h3>
+          <ul>
+            <li><strong>Großschiffe:</strong> 44-m-Superyacht <em>MY Palm Royale</em>, 78-m-Containerschiff <em>MV Atlantic Star</em> und 26,5-m-Sportfly-Yacht <em>MY Cliffside Horizon</em> (Cliffside Villa) — alle vertäut begehbar &amp; frei steuerbar.</li>
+            <li><strong>Marina-Flotte:</strong> 6 80er-Motoryachten (bis 31 m/s) und 2 Segelschiffe (<em>SY Mistral '86</em>, <em>SY Paradiso</em>).</li>
+            <li><strong>Schiffsphysik:</strong> Wasserträgheit, Bugstrahlruder, Kurvenkrängung, Heckwellen-Ringe, typspezifisches Schiffshorn (<kbd>Shift</kbd>) und automatisches Vertäuen in Piernähe.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Fahrphysik, Schaden & KI-Verkehr -->
+    <section class="section" id="fahrphysik">
+      <div class="section-header">
+        <h2>Fahrphysik, Schadensmodell &amp; KI-Verkehr</h2>
+        <span class="section-loc">VehicleSystem · TrafficController</span>
+      </div>
+      <div class="card-grid-2">
+        <div class="card">
+          <h3>Fahrphysik &amp; Schadensmodell</h3>
+          <ul>
+            <li><strong>Tempo &amp; Drift:</strong> Bis <code>42 m/s</code> (~151 km/h) vorwärts, Handbremse/Drift auf <kbd>Leertaste</kbd>, 2-Kreis-Kollisionsphysik &amp; sanfte Steigungs-Anpassung an der Küstenstraße.</li>
+            <li><strong>Schaden &amp; Brand:</strong> Leichte Streifer (&lt; 8,5 m/s) bleiben schadensfrei; schwere Kollisionen senken HP (0–100 %), drosseln Motorleistung und erzeugen Rauch. Bei 0 % HP: automatischer Ausstieg, 60 s Brand, Verkohlung &amp; späterer Despawn.</li>
+            <li><strong>Reparatur:</strong> Entweder kostenlos zu Fuß vor der Motorhaube (<kbd>F</kbd>, 2,4 s Schraubenschlüssel-Reparatur) oder für <strong>$100</strong> bei <em>Pay 'n' Spray</em> inkl. Neulackierung.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Autonomer KI-Verkehr</h3>
+          <ul>
+            <li><strong>10 KI-Fahrzeuge</strong> patrouillieren flüssig über das 3×3-Straßennetz mit Rechtsfahrgebot, Kreuzungs-Reservierungssperren und geschwungenen Bézier-Abbiegekurven.</li>
+            <li><strong>Radar-Bremsung:</strong> KI-Autos bremsen vorausschauend für andere Fahrzeuge und Fußgänger ab; jedes KI-Auto lässt sich jederzeit kapern (<kbd>F</kbd>).</li>
+            <li><strong>VR-Cockpit:</strong> In Meta Quest 3 lenkt man physisch am 3D-Lenkrad/Schiffssteuerrad und tippt Dashboard-Tasten direkt mit der Hand an (inkl. Drive-By-Schießen mit der freien Hand).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Polizeisystem -->
+    <section class="section" id="polizei">
+      <div class="section-header">
+        <h2>PCPD-Polizeisystem &amp; 1–5-Sterne-Fahndung</h2>
+        <span class="section-loc">WantedSystem · PoliceSystem</span>
+      </div>
+
+      <div class="card-grid-2">
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-pink">1–5 Fahndungssterne</span>
+            <span class="badge badge-cyan">Sichtlinien-KI</span>
+          </div>
+          <h3>Fahndungsphasen &amp; Einsatzkräfte</h3>
+          <ul>
+            <li><strong>3 Phasen:</strong> <em>Keine Fahndung</em> → <em>Aktive Verfolgung</em> (Sterne leuchten, letzte Position wird verfolgt) → <em>Suche läuft</em> (Sichtkontakt verloren, Sterne blinken, Abklingen 1,35× schneller bei &gt; 45 m Abstand).</li>
+            <li><strong>Einheiten:</strong> 4 gepoolte PCPD-Streifenwagen (2 auf Dauerpatrouille, bis 4 im Einsatz) + 6 Polizisten zu Fuß mit Dienstpistole.</li>
+            <li><strong>Eskalation:</strong> Bei <strong>1 ★</strong> sprinten Beamte heran und verhaften im Nahbereich (&lt; 2,5 m, &lt; 10 km/h); ab <strong>2 ★</strong> eröffnen sie das Feuer auf Distanz (13,5 m); ab <strong>3 ★</strong> errichten Streifenwagen <strong>Straßensperren</strong> mit Pylonen an Kreuzungen.</li>
+            <li><strong>Safe-Space-Schutz:</strong> 2,5 s im Safe Space (Zimmer 301 oder Cliffside Villa) beenden jede Fahndung; Schüsse dort lösen keinen Alarm aus.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="badge-row"><span class="badge badge-gold">Straftaten &amp; Konsequenzen</span></div>
+          <h3>Auslöser, Verhaftung &amp; Außer Gefecht</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Straftat</th><th>Min. ★</th><th>Auslöser</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>Schussabgabe</strong></td><td>1 ★</td><td>Waffe außerhalb des Safe Space abfeuern</td></tr>
+                <tr><td><strong>Schwerer Crash / Rasen</strong></td><td>1 ★</td><td>Crash ≥ 18 % Schaden oder ≥ 135 km/h über 2,6 s</td></tr>
+                <tr><td><strong>Fahrzeug zerstört</strong></td><td>2 ★</td><td>Totalschaden / Explosion</td></tr>
+                <tr><td><strong>Angriff auf Polizei</strong></td><td>2 ★</td><td>Beamte beschießen, Cruiser rammen/kapern, Asservaten-Raub</td></tr>
+                <tr><td><strong>Beamten ausschalten</strong></td><td>3 ★</td><td>Polizisten erschießen oder überfahren (≥ 3,2 m/s)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout callout-pink">
+            <strong>VERHAFTET vs. AUSSER GEFECHT:</strong> Nach 2,1 s im Nahbereich eines Beamten (&lt; 10 km/h) folgt Geldstrafe (<code>Sterne × $100</code>, max. $500) + Spawn hinter verschlossener Gittertür in <strong>Zelle 1</strong> (Haftzeit absitzen oder per <kbd>F</kbd> <strong>$150 Sofort-Kaution</strong> zahlen). Bei 0 HP folgt Notversorgung (bis $150) und Respawn am Ocean Drive.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. PCPD Revier -->
+    <section class="section" id="revier">
+      <div class="section-header">
+        <h2>Begehbares PCPD-Revier, Knast &amp; Asservatenkammer</h2>
+        <span class="section-loc">Block SW · NO-Ecke (x = -36.5, z = 36.5)</span>
+      </div>
+      <div class="card-grid-2">
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-cyan">Erdgeschoss</span>
+            <span class="badge badge-gold">2 Gefängniszellen</span>
+          </div>
+          <h3>Lobby &amp; Zellentrakt</h3>
+          <ul>
+            <li><strong>Art-Deco-Revier:</strong> Geöffnete Glas-Doppeltüren, goldenes PCPD-Wappen, Dach-Funkturm, 2 geparkte Streifenwagen vor der Nordseite (kaperbar).</li>
+            <li><strong>Lobby:</strong> Empfangstresen mit 80er-CRT-Monitor &amp; animiertem Desk Sergeant, Mugshot-Messwand, <em>Most-Wanted</em>-Pinnwand, sitzbare Wartebank (<kbd>F</kbd>) und PCPD-Aufzug.</li>
+            <li><strong>Zellentrakt (Knast):</strong> Zelle 1 (Spielerzelle mit animierter Schiebe-Gittertür — ohne Haftzeit frei begehbar &amp; bedienbar) und Zelle 2 mit animiertem Häftling im orangenen Overall.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-pink">1. Stock · Raub</span>
+            <span class="badge badge-green">+$350 &amp; +20 Schuss</span>
+          </div>
+          <h3>Asservatenkammer (per Aufzug <kbd>F</kbd>)</h3>
+          <ul>
+            <li><strong>Aufbau:</strong> Sicherheits-Schleuse mit animiertem Beamten, 4 schwere Beweismittel-Regale, Fall-Tafel (<em>FALL #86-04</em>) und 2 interaktive Beutetische.</li>
+            <li><strong>Beschlagnahmtes Schwarzgeld (<kbd>F</kbd>):</strong> Bringt <strong>+$350</strong>, löst sofort einen <strong>2-Sterne-Alarm</strong> aus (90 s Nachschub-Cooldown).</li>
+            <li><strong>Konfiszierte Munition (<kbd>F</kbd>):</strong> Bringt <strong>+20 Schuss</strong>, löst ebenfalls sofort Alarm aus (60 s Cooldown).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <nav class="footer-nav" aria-label="Seitennavigation">
+      <a class="btn-nav" href="kueste-und-dimensionen.html">← Zurück: Hafen, Villa &amp; Dimensionen</a>
+      <a class="btn-nav" href="gameplay-vr-audio.html">Weiter: Systeme, VR &amp; Steuerung →</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    PALM CITY '86 — Kapitel 3: Fahrzeugsystem &amp; Polizeisystem
+  </footer>
+</body>
+</html>

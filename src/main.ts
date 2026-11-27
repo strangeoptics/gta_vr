@@ -1,0 +1,1848 @@
+import './style.css';
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+
+
+import { buildWorld } from './world/CityBuilder';
+import { SpaceElevatorRideController } from './world/space/SpaceElevatorRide';
+import { PlayerController } from './player/PlayerController';
+import { VehicleSystem } from './vehicles/VehicleSystem';
+import { VesselSystem } from './vehicles/VesselSystem';
+import { KittAiSystem } from './vehicles/KittAiSystem';
+import { AudioEngine } from './audio/AudioEngine';
+import type { VehicleObstacle } from './engine/Physics';
+import { PerfMonitor } from './engine/PerfMonitor';
+import { RagdollSystem, type MovingVehicleHitbox } from './engine/RagdollSystem';
+import { Minimap } from './hud/Minimap';
+import { getWeaponById } from './player/PlayerLoadout';
+import { WeaponCombatSystem } from './player/WeaponCombat';
+import { FireBurpEffect } from './player/FireBurpEffect';
+import type { VrSeatPose } from './types';
+import { VrSystem } from './vr/VrSystem';
+import { VrGrabSystem } from './vr/VrGrabSystem';
+import { VrCockpitSystem, type VrCockpitVariant } from './vr/VrCockpitSystem';
+import { VrHaptics } from './vr/VrHaptics';
+import { VrWeaponSystem, type VrWeaponFrameResult } from './vr/VrWeaponSystem';
+import { VrBazookaGrillSystem } from './vr/VrBazookaGrillSystem';
+import { VrConsumablesSystem } from './vr/VrConsumablesSystem';
+import { VrElevatorButtonSystem } from './vr/VrElevatorButtonSystem';
+import { VrSafeDialSystem } from './vr/VrSafeDialSystem';
+import { VrPetInteractionSystem } from './vr/VrPetInteractionSystem';
+import { VrSupermarketCheckoutSystem } from './vr/VrSupermarketCheckoutSystem';
+import { VrBinocularsSystem } from './vr/VrBinocularsSystem';
+import { VrSwimSystem } from './vr/VrSwimSystem';
+import { VrZeroGPushOff } from './vr/VrZeroGPushOff';
+import { DEFAULT_SPAWN, type PlayerSlotSave } from './player/PlayerProfiles';
+import { GameSession, WorldHookRouter } from './game/GameSession';
+import { GameplayEvents } from './game/GameplayEvents';
+import { InputController } from './game/InputController';
+import { InteractionResolver } from './game/InteractionResolver';
+import { MenuCoordinator } from './game/MenuCoordinator';
+import { TentWakeController } from './game/TentWakeController';
+import { WantedSystem } from './police/WantedSystem';
+import { PoliceSystem } from './police/PoliceSystem';
+import { CarExportController } from './world/harbor/CarExportController';
+import { PayNSprayController } from './world/paynspray/PayNSprayController';
+
+function setupRendererAndPostFx(
+  canvas: HTMLCanvasElement,
+  scene: THREE.Scene,
+  camera: THREE.PerspectiveCamera
+) {
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true, // Enables native hardware 4x MSAA on WebXR XRWebGLLayer (Desktop uses EffectComposer RT)
+    powerPreference: 'high-performance',
+  });
+  const pixelRatio = Math.min(window.devicePixelRatio, 2);
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const renderTarget = new THREE.WebGLRenderTarget(
+    Math.max(1, Math.floor(width * pixelRatio)),
+    Math.max(1, Math.floor(height * pixelRatio)),
+    {
+      type: THREE.HalfFloatType,
+      samples: 4,
+    }
+  );
+
+  const composer = new EffectComposer(renderer, renderTarget);
+  const renderPass = new RenderPass(scene, camera);
+  const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5))),
+    0.58, // tasteful 80s neon glow strength
+    0.42, // radius
+    0.86  // threshold: only thin neon tubes, signs & headlights (> 1.0) bloom
+  );
+  const outputPass = new OutputPass();
+
+  composer.addPass(renderPass);
+  composer.addPass(bloomPass);
+  composer.addPass(outputPass);
+  composer.setSize(width, height);
+
+  return { renderer, composer, bloomPass };
+}
+
+function bootstrap(): () => void {
+  const canvas = document.getElementById('game-canvas') as HTMLCanvasElement | null;
+  const minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement | null;
+  if (!canvas || !minimapCanvas) {
+    throw new Error('Canvas-Elemente wurden nicht gefunden.');
+  }
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.15, 1280);
+  const { renderer, composer, bloomPass } = setupRendererAndPostFx(canvas, scene, camera);
+  const perfMonitor = new PerfMonitor(renderer);
+
+  // Build World via clean hook router (avoids loose mutable callback stubs)
+  const hookRouter = new WorldHookRouter();
+  let spaceRideRef: SpaceElevatorRideController | null = null;
+  let playerRef: PlayerController | null = null;
+  let audioRef: AudioEngine | null = null;
+  let toastRef: ((msg: string) => void) | null = null;
+
+  const world = buildWorld(scene, renderer, {
+    safeSpaceHooks: hookRouter.safeSpaceHooks,
+    shopHooks: hookRouter.shopHooks,
+    policeStationHooks: hookRouter.policeStationHooks,
+    nightclubHooks: hookRouter.nightclubHooks,
+    spaceElevatorHooks: {
+      onLaunchToOrbit: () => spaceRideRef?.startRide('up'),
+      onReturnToEarth: () => spaceRideRef?.startRide('down'),
+      onToggleSpacesuit: () => {
+        if (!playerRef) return;
+        const next = !playerRef.hasSpacesuit();
+        playerRef.setSpacesuit(next);
+        audioRef?.playUiClick();
+        toastRef?.(
+          next
+            ? '👩‍🚀 Raumanzug (EMU-86) angelegt — Dekompressionsschleuse freigeschaltet!'
+            : '👕 Raumanzug abgelegt — Normales Outfit wieder aktiv.'
+        );
+      },
+      hasSpacesuit: () => playerRef?.hasSpacesuit() ?? false,
+      onAirlockNotice: (msg) => toastRef?.(msg),
+      onAirlockHiss: () => audioRef?.playAirlockHiss(),
+      onAirlockWarning: () => audioRef?.playAirlockWarning(),
+    },
+  });
+
+  const defaultGroundY = world.getGroundHeight(DEFAULT_SPAWN.x, DEFAULT_SPAWN.z);
+  const session = new GameSession(defaultGroundY);
+  const urlParams = new URLSearchParams(window.location.search);
+  const devParam = urlParams.get('dev') ?? urlParams.get('vrtest');
+  const devTestMode =
+    (urlParams.has('dev') || urlParams.has('vrtest')) &&
+    devParam !== '0' &&
+    devParam !== 'false';
+  if (devTestMode) {
+    session.grantDevArsenal(50_000);
+  }
+  const initialProfile = session.getActiveProfile();
+  world.cashPickups.setCollectedIds(session.collectedPickups);
+
+  const player = new PlayerController(
+    scene,
+    initialProfile.position.x,
+    initialProfile.position.y,
+    initialProfile.position.z
+  );
+  playerRef = player;
+  player.yaw = initialProfile.yaw;
+  player.pitch = initialProfile.pitch;
+  player.avatar.setAppearance(initialProfile.appearance);
+  player.avatar.setWeapon(initialProfile.weaponId);
+
+  const weaponCombat = new WeaponCombatSystem(scene);
+  const fireBurp = new FireBurpEffect(scene);
+  const vehicles = new VehicleSystem(scene);
+  vehicles.applyVillaSavedVehicles(session.savedVillaVehicles, world);
+  const vessels = new VesselSystem(scene, world.harborVessels ?? []);
+  const audio = new AudioEngine();
+  audioRef = audio;
+  const kittAi = new KittAiSystem(audio);
+  const wanted = new WantedSystem();
+  const police = new PoliceSystem(scene);
+  const minimap = new Minimap(minimapCanvas);
+
+  // Reusable scratch vectors & pools for hot loop (0 per-frame allocations)
+  const muzzlePosTmp = new THREE.Vector3();
+  const shotOriginTmp = new THREE.Vector3();
+  const shotDirTmp = new THREE.Vector3();
+  const vrAimOriginTmp = new THREE.Vector3();
+  const vrAimDirTmp = new THREE.Vector3();
+  const burpOriginTmp = new THREE.Vector3();
+  const burpDirTmp = new THREE.Vector3();
+  const focusPos = new THREE.Vector3();
+  const listenerPosTmp = new THREE.Vector3();
+  const listenerQuatTmp = new THREE.Quaternion();
+  const listenerFwdTmp = new THREE.Vector3(0, 0, -1);
+  const listenerUpTmp = new THREE.Vector3(0, 1, 0);
+  const sirenSourceTmp = new THREE.Vector3();
+  const kittDashPosTmp = new THREE.Vector3();
+  const engineSourceTmp = new THREE.Vector3();
+  const propImpactPosTmp = new THREE.Vector3();
+  const spatialAudioScratch = {
+    listener: {
+      position: listenerPosTmp,
+      forward: listenerFwdTmp,
+      up: listenerUpTmp,
+    },
+    playerX: 0,
+    playerY: 0,
+    playerZ: 0,
+    sirenSource: null as THREE.Vector3 | null,
+    kittDashPos: null as THREE.Vector3 | null,
+    engineSource: null as THREE.Vector3 | null,
+    clubAudio: undefined as ReturnType<NonNullable<typeof world.nightclub>['getAudioHint']> | undefined,
+  };
+  const engineHapticsScratch = {
+    active: false,
+    speedKmh: 0,
+    isElectric: false,
+    isBicycle: false,
+    isVessel: false,
+    throttle: 0,
+    leftOnWheel: false,
+    rightOnWheel: false,
+  };
+  const vehicleObstaclePool: VehicleObstacle[] = [];
+  const activeVehicleObstacles: VehicleObstacle[] = [];
+  const movingHitboxPool: MovingVehicleHitbox[] = [];
+  const activeMovingHitboxes: MovingVehicleHitbox[] = [];
+
+  const ragdollSystem = new RagdollSystem({
+    onPedestrianHit: (_npc, _impactSpeed, byPlayer) => {
+      audio.playWeaponFire('bat');
+      if (byPlayer) {
+        const activeCar = vehicles.getActiveVehicle();
+        if (activeCar) {
+          activeCar.speed *= 0.94;
+          wanted.reportCrime(
+            'hit_pedestrian',
+            focusPos.set(activeCar.x, activeCar.y, activeCar.z),
+            world.getZoneName(activeCar.x, activeCar.y, activeCar.z)
+          );
+        }
+      }
+    },
+  });
+
+  const persistCurrentPlayer = (markSavedNow = false): PlayerSlotSave =>
+    session.persist(player, vehicles, world, markSavedNow);
+
+  let pendingFreshTentWake = initialProfile.isFresh;
+  let tentWake: TentWakeController | null = null;
+  let vrRef: VrSystem | null = null;
+  const vrHaptics = new VrHaptics((hand, intensity, ms) => {
+    vrRef?.pulseHaptics(hand, intensity, ms);
+  });
+
+  const menus = new MenuCoordinator({
+    canvas,
+    scene,
+    camera,
+    world,
+    session,
+    player,
+    audio,
+    fireBurp,
+    persistCurrentPlayer,
+    applyProfileToScene: (profile: PlayerSlotSave) => {
+      vrGrab.releaseAll();
+      if (vehicles.isDriving()) {
+        vehicles.exitVehicle(world);
+        player.avatar.root.rotation.set(0, player.yaw, 0);
+        player.setActive(true);
+      }
+      if (vessels.isPiloting()) {
+        vessels.resetAll();
+        player.setActive(true);
+      } else {
+        vessels.resetAll();
+      }
+      world.setEra('1986');
+      vehicles.setEra('1986');
+      vessels.setEra('1986');
+      player.setZeroGravity(false);
+      player.setSpacesuit(false);
+      session.loadFromProfile(profile);
+      vehicles.applyVillaSavedVehicles(session.savedVillaVehicles, world);
+      wanted.reset();
+      police.reset();
+      payNSpray?.reset();
+      world.bazookaCooking?.reset();
+      world.policeStation?.releaseFromJail();
+      world.cashPickups.setCollectedIds(session.collectedPickups);
+      player.avatar.setAppearance(profile.appearance);
+      player.avatar.setWeapon(profile.weaponId);
+      player.teleport(profile.position.x, profile.position.y, profile.position.z, profile.yaw);
+      player.pitch = profile.pitch;
+      tentWake?.cancel(vrRef ?? undefined);
+      pendingFreshTentWake = profile.isFresh;
+      player.update(0.016, inputController.state, world, camera);
+      menus.refreshProfiles();
+    },
+    clearHeldInputs: () => inputController.clearHeldInputs(),
+  });
+
+  const showToast = (msg: string): void => menus.showToast(msg);
+  toastRef = showToast;
+  const spaceRide = new SpaceElevatorRideController({
+    scene,
+    world,
+    player,
+    vehicles,
+    vessels,
+    audio,
+    showToast,
+  });
+  spaceRideRef = spaceRide;
+
+  tentWake = new TentWakeController({
+    world,
+    player,
+    audio,
+    setDesktopBlackout: (alpha) => menus.hud.setWakeBlackout(alpha),
+    showToast,
+  });
+
+  // Physical grabbing & throwing system (VR two-handed + unarmed desktop mode)
+  const vrGrab = new VrGrabSystem(scene, {
+    onGrab: (prop, mode, hand) => {
+      audio.playUiClick();
+      if (mode === 'vr' && hand) {
+        vrHaptics.playPropGrab(hand);
+      }
+      showToast(
+        mode === 'vr'
+          ? `✋ ${prop.label} gegriffen — Grip loslassen zum Werfen`
+          : `✋ ${prop.label} aufgehoben — [LMB] Werfen · [RMB]/[F] Ablegen`
+      );
+    },
+    onRelease: (_prop, mode, thrown, hand, throwSpeed) => {
+      if (mode === 'vr' && thrown && hand) {
+        vrHaptics.playPropThrow(hand, throwSpeed ?? 0);
+      }
+    },
+    onImpact: (prop, impactSpeed, surface, hand) => {
+      const heavy = prop.grabRadius > 0.42;
+      audio.playPropImpact(impactSpeed, heavy);
+      if (vrRef?.isPresenting()) {
+        prop.mesh.getWorldPosition(propImpactPosTmp);
+        const dist = propImpactPosTmp.distanceTo(focusPos);
+        const preferredHand = hand === 'left' || hand === 'right' ? hand : 'both';
+        vrHaptics.playPropImpact(preferredHand, impactSpeed, heavy, surface, dist);
+      }
+    },
+  });
+
+  const payNSpray = world.payNSpray
+    ? new PayNSprayController({
+      garage: world.payNSpray,
+      vehicles,
+      wanted,
+      police,
+      session,
+      audio,
+      showToast,
+      persistPlayer: () => {
+        persistCurrentPlayer(false);
+      },
+    })
+    : null;
+
+  const carExport = new CarExportController({
+    vehicles,
+    player,
+    wanted,
+    police,
+    session,
+    audio,
+    showToast,
+    persistPlayer: () => {
+      persistCurrentPlayer(false);
+    },
+  });
+
+  const gameplayEvents = new GameplayEvents({
+    world,
+    session,
+    menus,
+    player,
+    vehicles,
+    vessels,
+    kittAi,
+    wanted,
+    police,
+    vrGrab,
+    audio,
+    persistCurrentPlayer,
+    onRestInTent: () => {
+      pendingFreshTentWake = false;
+      vrGrab.releaseAll();
+      tentWake?.start(true, true);
+    },
+    onVehicleCrashHaptics: (damage, justDestroyed) => {
+      if (vrRef?.isPresenting()) {
+        vrHaptics.playVehicleCrash(damage, justDestroyed);
+      }
+    },
+    onKittTurboBoostHaptics: () => {
+      if (vrRef?.isPresenting()) {
+        vrHaptics.playKittTurboBoost();
+      }
+    },
+    onDeloreanTimeJumpHaptics: () => {
+      if (vrRef?.isPresenting()) {
+        vrHaptics.playDeloreanTimeJump();
+      }
+    },
+  });
+  gameplayEvents.bindWorldHooks(hookRouter);
+
+  const interactions = new InteractionResolver({
+    world,
+    player,
+    vehicles,
+    vessels,
+    kittAi,
+    police,
+    wanted,
+    session,
+    audio,
+    vrGrab,
+    payNSpray,
+    carExport,
+    camera,
+    showToast,
+    onElevatorArrival: () => {
+      if (vrRef?.isPresenting()) {
+        vrHaptics.playElevatorArrival();
+      }
+    },
+  });
+
+  const cycleOwnedWeapon = (delta: number): void => {
+    const next = session.cycleOwnedWeapon(player.avatar.getWeaponId(), delta);
+    if (!next) return;
+    player.avatar.setWeapon(next);
+    audio.playUiClick();
+  };
+
+  let vrCockpitRef: VrCockpitSystem | null = null;
+  let vrWeaponsRef: VrWeaponSystem | null = null;
+
+  const triggerWeaponFire = (): void => {
+    const inVr = vr.isPresenting();
+    const inVehicleOrVessel = vehicles.isDriving() || vessels.isPiloting();
+    const isVrDriveBy =
+      inVr &&
+      inVehicleOrVessel &&
+      !vehicles.getActiveVehicle()?.isBicycle &&
+      !(vrCockpitRef?.isRightHandGrabbingWheel() ?? false);
+    if (
+      menus.isPaused() ||
+      (inVehicleOrVessel && !isVrDriveBy) ||
+      player.isSeated() ||
+      (!inVr && document.pointerLockElement !== canvas)
+    ) {
+      return;
+    }
+    const wId = player.avatar.getWeaponId();
+    if (wId === 'none') {
+      if (!inVr) {
+        if (vrGrab.isDesktopHolding()) {
+          vrGrab.throwDesktop(camera, player.body.vx, player.body.vz);
+          player.avatar.triggerAttack();
+          audio.playUiClick();
+        } else {
+          vrGrab.grabDesktopTarget();
+        }
+      }
+      return;
+    }
+    const wDef = getWeaponById(wId);
+    if (isVrDriveBy && wDef.isMelee) {
+      return;
+    }
+
+    if (inVr && !wDef.isMelee && vrWeaponsRef) {
+      if (!weaponCombat.canFire()) return;
+      const vrChamber = vrWeaponsRef.tryConsumeVrShot(wId, session.ammo[wId] ?? 0);
+      if (vrChamber === 'need_pump') {
+        audio.playEmptyClick();
+        vr.pulseHaptics('left', 0.36, 22);
+        showToast('🔁 Pumpgun: Vorderschaft mit linker Hand pumpen!');
+        return;
+      }
+      if (vrChamber === 'need_reload') {
+        audio.playEmptyClick();
+        vr.pulseHaptics('left', 0.36, 22);
+        showToast('🔄 Magazin leer — neues Magazin vom Gürtel [L-Grip] in die Waffe stecken!');
+        return;
+      }
+      if (vrChamber === 'no_ammo') {
+        audio.playEmptyClick();
+        showToast('Keine Munition! Nachschub im 24/7 Supermarkt oder Zimmer 301.');
+        return;
+      }
+    }
+
+    let result: 'fired' | 'empty' | 'cooldown';
+    if (inVr && vrWeaponsRef?.getWeaponAimRay(vrAimOriginTmp, vrAimDirTmp, muzzlePosTmp)) {
+      result = weaponCombat.tryFire(wId, session.ammo, muzzlePosTmp, camera, world, {
+        origin: vrAimOriginTmp,
+        dir: vrAimDirTmp,
+      });
+    } else if (inVr && vr.getRightAimRay(vrAimOriginTmp, vrAimDirTmp)) {
+      result = weaponCombat.tryFire(wId, session.ammo, vrAimOriginTmp, camera, world, {
+        origin: vrAimOriginTmp,
+        dir: vrAimDirTmp,
+      });
+    } else {
+      player.avatar.getMuzzleWorldPosition(muzzlePosTmp);
+      result = weaponCombat.tryFire(wId, session.ammo, muzzlePosTmp, camera, world);
+    }
+
+    if (result === 'fired') {
+      player.avatar.triggerAttack();
+      audio.playWeaponFire(wId);
+      if (inVr) {
+        vrHaptics.playWeaponRecoil(wId, Boolean(vrWeaponsRef?.isTwoHanded()));
+      }
+      if (!wDef.isMelee && world.getEra() === '1986') {
+        const actorPos = isVrDriveBy ? focusPos : player.position;
+        const fireZone = world.getZoneName(actorPos.x, actorPos.y, actorPos.z);
+        const shotDist = weaponCombat.getLastShotRay(shotOriginTmp, shotDirTmp);
+        world.nightclub?.onWeaponFired(shotOriginTmp, shotDirTmp, shotDist, actorPos);
+        const hitRes = police.handlePlayerShot(shotOriginTmp, shotDirTmp, shotDist, wDef.damage);
+        if (hitRes.killed) {
+          wanted.reportCrime('kill_police', actorPos, fireZone);
+          showToast('🚨 PCPD-Beamter außer Gefecht — Verstärkung unterwegs!');
+        } else if (hitRes.hit) {
+          wanted.reportCrime('assault_police', player.position, fireZone);
+        } else {
+          wanted.reportCrime('gunfire', player.position, fireZone);
+        }
+      }
+    } else if (result === 'empty') {
+      audio.playEmptyClick();
+      showToast('Keine Munition! Nachschub im 24/7 Supermarkt oder Zimmer 301.');
+    }
+  };
+
+  const inputController = new InputController(canvas, {
+    isPaused: () => menus.isPaused(),
+    isDriving: () => vehicles.isDriving() || vessels.isPiloting(),
+    isSeated: () => player.isSeated(),
+    isDevPanelOpen: () => menus.isDevPanelOpen(),
+    getSafeSpaceMode: () => menus.getSafeSpaceMode(),
+    onPointerLockChange: (locked) => menus.handlePointerLockChange(locked),
+    onBeforeUnload: () => {
+      if (menus.hasStarted()) persistCurrentPlayer(false);
+    },
+    onToggleDevPanel: () => menus.toggleDevPanel(),
+    onCloseDevPanel: () => menus.closeDevPanel(false),
+    onExitSafeSpace: () => menus.exitSafeSpaceMode(true),
+    onWardrobeRotate: (deltaYaw) => {
+      player.rotateShowcaseAvatar(deltaYaw);
+      audio.playUiClick();
+    },
+    onTvStep: (delta) => menus.handleTvStep(delta),
+    onMouseMove: (dx, dy) => player.onMouseMove(dx, dy),
+    onFirePress: triggerWeaponFire,
+    onAltFirePress: () => {
+      if (!vr.isPresenting() && vrGrab.releaseDesktop(false)) {
+        audio.playUiClick();
+      }
+    },
+    onCycleWeapon: cycleOwnedWeapon,
+    onSelectWeaponSlot: (slotIndex) => {
+      const targetWeapon = session.getWeaponForDigitSlot(slotIndex);
+      if (targetWeapon) {
+        player.avatar.setWeapon(targetWeapon);
+        audio.playUiClick();
+      }
+    },
+  });
+
+  const syncDesktopViewport = (): void => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const pr = Math.min(window.devicePixelRatio, 2);
+    camera.fov = 64;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(pr);
+    renderer.setSize(w, h);
+    composer.setPixelRatio(pr);
+    composer.setSize(w, h);
+    bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+  };
+
+  const applyVrRenderQualityMode = (vrActive: boolean): void => {
+    const nextShadowType = vrActive ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    if (renderer.shadowMap.type !== nextShadowType) {
+      renderer.shadowMap.type = nextShadowType;
+      const visitedMaterials = new Set<THREE.Material>();
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          if (Array.isArray(obj.material)) {
+            for (let i = 0; i < obj.material.length; i++) {
+              const mat = obj.material[i];
+              if (mat && !visitedMaterials.has(mat)) {
+                visitedMaterials.add(mat);
+                mat.needsUpdate = true;
+              }
+            }
+          } else if (obj.material && !visitedMaterials.has(obj.material)) {
+            visitedMaterials.add(obj.material);
+            obj.material.needsUpdate = true;
+          }
+        }
+      });
+      world.setForceAllVisible?.(true);
+      renderer.compile(scene, camera);
+      world.setForceAllVisible?.(false);
+    }
+    const car = vehicles.getActiveVehicle();
+    if (car) focusPos.set(car.x, car.y, car.z);
+    else focusPos.copy(player.position);
+    world.setVrMode?.(vrActive, focusPos);
+  };
+
+  // WebXR / Meta Quest 3 VR subsystem
+  const vr = new VrSystem(renderer, scene, camera, minimapCanvas, {
+    onSessionStart: () => {
+      menus.onVrSessionStart();
+      vrGrab.releaseAll();
+      vr.setHandSkinColor(player.avatar.getAppearance().skinHex);
+      vr.markMinimapDirty();
+      world.georgianPiano?.setVrActive(true);
+      applyVrRenderQualityMode(true);
+      if (devTestMode) {
+        showToast('🛠️ Dev-Modus: Alle Waffen im Holster + $50.000 bereit!');
+      }
+    },
+    onSessionEnd: () => {
+      vrGrab.releaseAll();
+      vrCockpitRef?.reset();
+      vrWeaponsRef?.reset();
+      vrBazookaGrill.reset();
+      vrConsumables.reset();
+      vrElevatorButtons.reset();
+      vrSafeDial.reset();
+      vrPetInteraction.reset();
+      vrSupermarketCheckout.reset();
+      vrBinoculars.reset();
+      vrSwim.reset();
+      vrZeroGPushOff.reset();
+      vrHaptics.reset();
+      world.georgianPiano?.setVrActive(false);
+      applyVrRenderQualityMode(false);
+      syncDesktopViewport();
+      menus.onVrSessionEnd();
+      player.avatar.setVisible(
+        (!vehicles.isDriving() && player.cameraMode === 'third') ||
+        Boolean(vehicles.getActiveVehicle()?.isBicycle)
+      );
+    },
+  });
+  vrRef = vr;
+  menus.attachVr(vr);
+  vr.setHandSkinColor(player.avatar.getAppearance().skinHex);
+  vr.bindButton(document.getElementById('vr-btn') as HTMLButtonElement | null);
+
+  const vrSeatPose: VrSeatPose = {
+    anchorX: 0,
+    anchorZ: 0,
+    anchorYaw: 0,
+    liveHeadY: 1.5,
+  };
+  const vrLocalHeadPosTmp = new THREE.Vector3();
+  let wasPilotingInVr = false;
+
+  const captureVrSeatAnchor = (): void => {
+    vrSeatPose.anchorYaw = vr.getLocalHeadPose(vrLocalHeadPosTmp);
+    vrSeatPose.anchorX = vrLocalHeadPosTmp.x;
+    vrSeatPose.anchorZ = vrLocalHeadPosTmp.z;
+    vrSeatPose.liveHeadY = vrLocalHeadPosTmp.y;
+  };
+
+  const vrCockpitPosTmp = new THREE.Vector3();
+
+  // Physical WebXR Cockpit Rig (bolted directly into the active vehicle/vessel interior)
+  const vrCockpit = new VrCockpitSystem(scene, {
+    onButtonPress: (button) => {
+      audio.playUiClick();
+      if (button === 'radio') {
+        audio.toggleMusic();
+        showToast(audio.isMusicEnabled() ? '📻 80er-Synth-Radio: AN' : '📻 Radio: AUS');
+      } else if (button === 'seat') {
+        captureVrSeatAnchor();
+        vehicles.setVrSeatYOffset(0);
+        vessels.setVrSeatYOffset(0);
+        showToast('🎯 VR-Sitzposition & Blickrichtung zentriert!');
+      } else if (button === 'turbo') {
+        if (!vehicles.triggerActiveKittTurboBoost(gameplayEvents.drivingCallbacks)) {
+          showToast('🚀 K.I.T.T. Turbo-Boost lädt noch auf…');
+        }
+      } else if (button === 'kitt_ai') {
+        const car = vehicles.getActiveVehicle();
+        const cat = car && Math.abs(car.speed) > 22 ? 'wanted' : 'enter';
+        kittAi.trigger(cat, menus.isPaused());
+      } else if (button === 'time_circuits') {
+        if (
+          !vehicles.triggerActiveDeloreanTimeJump(
+            world,
+            gameplayEvents.drivingCallbacks.onTimeJump
+          )
+        ) {
+          showToast('⚡ Zeitkreise aktiv — beschleunige auf 88 MPH für den Zeitsprung!');
+        }
+      } else if (button === 'siren') {
+        const on = vehicles.toggleActiveSiren();
+        showToast(on ? '🚨 PCPD-Sirene: AKTIV' : '🚨 PCPD-Sirene: AUS');
+      } else if (button === 'horn') {
+        const ship = vessels.getActiveVessel();
+        if (ship) audio.playShipHorn(ship.kind);
+      }
+    },
+  });
+  vrCockpitRef = vrCockpit;
+
+  // Physical WebXR Body Holsters, Two-Hand Aiming, Physical Reload & Hand-Velocity Melee
+  const vrWeapons = new VrWeaponSystem(scene, vr.cameraRig, {
+    onEquipWeapon: (weaponId, fromHolster) => {
+      player.avatar.setWeapon(weaponId);
+      if (fromHolster) {
+        const label = weaponId === 'none' ? 'Waffe geholstert' : `${getWeaponById(weaponId).name} gezogen`;
+        showToast(`🎯 ${label}`);
+      }
+    },
+    onHolsterAudio: (draw) => audio.playHolsterSnap(draw),
+    onMagAudio: (stage) => audio.playMagReload(stage),
+    onPumpAudio: (forward) => audio.playShotgunPump(forward),
+    onReloadComplete: (weaponId, loadedRounds) => {
+      showToast(`🔄 ${getWeaponById(weaponId).name} nachgeladen (${loadedRounds} Schuss)`);
+    },
+    onMeleeHitNpc: (npc, dirX, dirZ, strength, isBat, isShove) => {
+      if (ragdollSystem.applyMeleeImpulse(npc, dirX, dirZ, strength, isShove)) {
+        audio.playMeleeHit(isBat, isShove, Math.min(1, strength / 6));
+        if (world.getEra() === '1986') {
+          wanted.reportCrime(
+            'hit_pedestrian',
+            player.position,
+            world.getZoneName(player.position.x, player.position.y, player.position.z)
+          );
+        }
+      }
+    },
+    onMeleeHitPolice: (hitPos, radius, damage, isBat, isShove) => {
+      if (world.getEra() !== '1986') return false;
+      const res = police.handlePlayerMeleeHit(hitPos, radius, damage);
+      if (!res.hit) return false;
+      audio.playMeleeHit(isBat, isShove, 0.95);
+      const zone = world.getZoneName(player.position.x, player.position.y, player.position.z);
+      if (res.killed) {
+        wanted.reportCrime('kill_police', player.position, zone);
+        showToast('🥊 PCPD-Beamter K.O. — Verstärkung unterwegs!');
+      } else {
+        wanted.reportCrime('assault_police', player.position, zone);
+      }
+      return true;
+    },
+    onMeleeHitProp: (isBat, isShove, intensity) => {
+      audio.playMeleeHit(isBat, isShove, intensity);
+    },
+  });
+  vrWeaponsRef = vrWeapons;
+  let lastVrWeaponFrame: VrWeaponFrameResult | null = null;
+
+  // Hands-On VR Systems: Bazooka Grill, Mouth Consumables, HEDERA Buttons, Villa Safe Dial, Binoculars, Swim
+  const vrBazookaGrill = new VrBazookaGrillSystem(scene, {
+    onAction: (res) => hookRouter.shopHooks.onBazookaAction?.(res),
+    onGrillSizzle: (hand, flipBoost) => {
+      audio.playGrillSizzle();
+      vrHaptics.playGrillSizzle(hand, flipBoost);
+    },
+    onGrabIngredient: (hand) => {
+      audio.playUiClick();
+      vrHaptics.playPropGrab(hand);
+    },
+    onPlaceIngredient: (hand) => {
+      vrHaptics.playButtonPress(hand);
+    },
+    onBellTap: (hand) => {
+      vrHaptics.playButtonPress(hand);
+    },
+    onNotice: (msg) => showToast(msg),
+  });
+
+  const vrConsumables = new VrConsumablesSystem({
+    onConsume: (prop, hand) => {
+      const spec = prop.consumable;
+      if (!spec) return;
+      vrHaptics.playConsume(hand, spec.kind);
+      if (spec.kind === 'food') audio.playFoodBite();
+      else audio.playDrinkSip();
+      session.health = Math.min(100, session.health + spec.healAmount);
+      if (spec.effect === 'fire-burp') {
+        fireBurp.trigger();
+        audio.playFireBurp();
+        showToast(`🔥 ${prop.label} gegessen (+${spec.healAmount} HP) — FEUER-RÜLPSER!`);
+      } else if (spec.effect === 'chill') {
+        showToast(`🌿 ${prop.label} genossen (+${spec.healAmount} HP · ♥ ${Math.round(session.health)})`);
+      } else if (spec.effect === 'tipsy') {
+        showToast(`🍸 ${prop.label} getrunken (+${spec.healAmount} HP · ♥ ${Math.round(session.health)})`);
+      } else {
+        showToast(`♥ ${prop.label} (+${spec.healAmount} HP · ♥ ${Math.round(session.health)})`);
+      }
+      persistCurrentPlayer(false);
+    },
+  });
+
+  const vrElevatorButtons = new VrElevatorButtonSystem({
+    hasHotelRoomKey: () => session.hasHotelRoomKey,
+    onActivate: (btn, hand) => {
+      vrHaptics.playButtonPress(hand);
+      audio.playUiClick();
+      player.teleport(btn.targetPosition.x, btn.targetPosition.y, btn.targetPosition.z, btn.targetYaw);
+      audio.playElevatorChime();
+      vrHaptics.playElevatorArrival();
+      showToast(
+        btn.id === 'hedera-lobby'
+          ? '🛎️ Aufzug: 3. Stock — Safe Space 301 & Suiten'
+          : '🛎️ Aufzug: Erdgeschoss — HEDERA Lobby'
+      );
+    },
+    onRejected: (_btn, hand) => {
+      vrHaptics.playButtonPress(hand, true);
+      audio.playEmptyClick();
+      showToast('🔒 Zimmerschlüssel nötig! Miete zuerst Zimmer 301 an der Hotel-Rezeption ($500).');
+    },
+  });
+
+  const vrSafeDial = new VrSafeDialSystem({
+    onDialGrab: (hand, combo, stage) => {
+      vrHaptics.playPropGrab(hand);
+      const targetStr = String(combo[stage]).padStart(2, '0');
+      showToast(`🔐 Zahlenschloss: Ziel ${stage + 1}/3 → ${targetStr} (Code: 19-86-07)`);
+    },
+    onDialTick: (hand, isTarget) => {
+      audio.playSafeDialClick(isTarget);
+      vrHaptics.playSafeDialTick(hand, isTarget);
+    },
+    onStageLocked: (hand, stageIndex, digit, nextDigit) => {
+      audio.playUiClick();
+      vrHaptics.playSafeDialTick(hand, true);
+      const dStr = String(digit).padStart(2, '0');
+      showToast(
+        nextDigit !== null
+          ? `🔓 Zahl ${stageIndex + 1}/3 eingerastet (${dStr}) — weiter zu ${String(nextDigit).padStart(2, '0')}!`
+          : `🔓 Alle 3 Zahlen eingerastet (${dStr}) — Wandtresor öffnet sich!`
+      );
+    },
+    onUnlocked: () => {
+      audio.playSafeUnlock();
+      vrHaptics.playSafeUnlock();
+    },
+  });
+
+  const vrPetInteraction = new VrPetInteractionSystem({
+    onPetStroke: (hand, pet, intensity) => {
+      if (pet.species === 'cat') {
+        vrHaptics.playPetPurr(hand, intensity);
+      } else {
+        vrHaptics.playPetWag(hand, intensity);
+      }
+    },
+    onPetAudio: (pet) => {
+      if (pet.species === 'cat') {
+        audio.playCatPurr();
+      } else {
+        audio.playDogHappy();
+      }
+    },
+    onPetDelight: (pet) => {
+      if (pet.species === 'cat') {
+        showToast(`🐱 ${pet.name} schnurrt zufrieden und schmiegt sich an deine Hand!`);
+      } else {
+        showToast(`🐶 ${pet.name} wedelt begeistert mit dem Schwanz!`);
+      }
+    },
+  });
+
+  world.petShopInteractive?.bindFetchEvents({
+    onDogBark: (happy) => {
+      audio.playDogBark(happy);
+    },
+    onDogFetchReturn: (dogName) => {
+      audio.playDogBark(true);
+      if (vr.isPresenting()) {
+        vrHaptics.playFetchReturn();
+      }
+      showToast(`🎾 ${dogName} hat dir den Tennisball zurückgebracht — braver Hund!`);
+    },
+  });
+
+  const vrSupermarketCheckout = new VrSupermarketCheckoutSystem(scene, {
+    onScanProduct: (hand, record, totalDue) => {
+      audio.playScannerBeep();
+      vrHaptics.playScannerBeep(hand);
+      showToast(`📟 Gescannt: ${record.prop.label} · Summe: $${totalDue} (Geldschein aus der Hüfte reichen)`);
+    },
+    onGrabCashBill: (hand, totalDue) => {
+      audio.playCashRustle();
+      vrHaptics.playPropGrab(hand);
+      showToast(`💵 Geldschein gegriffen — reiche ihn über den Kassen-Tresen ($${totalDue})`);
+    },
+    onCashHandover: (hand, totalDue) => {
+      const checkout = world.supermarketCheckout;
+      if (!checkout || totalDue <= 0) return false;
+      if (session.money < totalDue) {
+        audio.playEmptyClick();
+        vrHaptics.playButtonPress(hand, true);
+        checkout.triggerScannerFlash(0xef4444);
+        showToast(`❌ Nicht genug Bargeld! Benötigt: $${totalDue} (Vorhanden: $${session.money})`);
+        return false;
+      }
+      session.money -= totalDue;
+      const { paidTotal, itemCount } = checkout.completePayment();
+      audio.playCashRegister();
+      vrHaptics.playCashRegister();
+      persistCurrentPlayer(false);
+      showToast(
+        `💵 $${paidTotal} bar bezahlt (${itemCount} Artikel) — guten Appetit! Zum Mund führen zum Essen/Trinken.`
+      );
+      return true;
+    },
+  });
+
+  const vrBinoculars = new VrBinocularsSystem(scene, {
+    onZoomToggle: (active, hand) => {
+      audio.playUiClick();
+      vrHaptics.playButtonPress(hand);
+      if (active) {
+        showToast('🔭 Fernglas: 4× optischer Zoom aktiv');
+      }
+    },
+  });
+
+  const vrSwim = new VrSwimSystem({
+    onStrokeHaptics: (hand, strength) => vrHaptics.playSwimStroke(hand, strength),
+    onWaterStrokeAudio: (strength) => audio.playWaterStroke(strength),
+  });
+
+  const vrZeroGPushOff = new VrZeroGPushOff({
+    onPushOff: (hand, ix, iy, iz, strength) => {
+      player.applyZeroGPushOff(ix, iy, iz);
+      audio.playEvaPushOff(strength);
+      vrHaptics.playEvaPushOff(hand, strength);
+    },
+  });
+
+  player.setZeroGCallbacks({
+    onThrusterPulse: (strength) => {
+      audio.playEvaThrusterPuff(strength);
+      if (vr.isPresenting()) {
+        vrHaptics.playEvaThrusterPulse(strength);
+      }
+    },
+    onPushOff: (strength) => {
+      audio.playEvaPushOff(strength);
+      if (vr.isPresenting()) {
+        vrHaptics.playEvaPushOff('both', strength);
+      }
+    },
+  });
+
+  const vrHeadWorldPosTmp = new THREE.Vector3();
+  const vrHeadWorldQuatTmp = new THREE.Quaternion();
+  let lastGrillLeftBusy = false;
+  let lastGrillRightBusy = false;
+  let lastSafeLeftBusy = false;
+  let lastSafeRightBusy = false;
+  let lastCheckoutLeftBusy = false;
+  let lastCheckoutRightBusy = false;
+
+  // Make the full player avatar visible inside Safe Space & Cliffside Villa mirrors during VR sessions!
+  let avatarVisibleBeforeMirror = false;
+  const onMirrorBefore = (): void => {
+    if (vr.isPresenting() && !vehicles.isDriving()) {
+      avatarVisibleBeforeMirror = player.avatar.root.visible;
+      player.avatar.setVisible(true);
+    }
+  };
+  const onMirrorAfter = (): void => {
+    if (vr.isPresenting() && !vehicles.isDriving()) {
+      player.avatar.setVisible(avatarVisibleBeforeMirror);
+    }
+  };
+  world.safeSpace?.setMirrorRenderHooks(onMirrorBefore, onMirrorAfter);
+  world.cliffVilla?.setMirrorRenderHooks(onMirrorBefore, onMirrorAfter);
+
+  // Pre-compile all shaders and materials across both 1986 & Cretaceous eras to avoid first-jump hitching
+  world.setBothErasVisibleForCompile?.(true);
+  renderer.compile(scene, camera);
+  world.setBothErasVisibleForCompile?.(false);
+
+  const onWindowResize = (): void => {
+    if (vr.isPresenting()) return;
+    syncDesktopViewport();
+  };
+  window.addEventListener('resize', onWindowResize);
+
+  // Position camera for nice initial vista behind the start overlay
+  const input = inputController.state;
+  player.update(0.016, input, world, camera);
+
+  let lastFrameTimeMs: number | null = null;
+  let wasPresentingVr = false;
+  let elapsed = 0;
+  let vrMinimapTimer = 0;
+  let wasWristInView = false;
+  let lastSyncedEra = world.getEra();
+  const VR_MINIMAP_INTERVAL = 1 / 12;
+  const vrLeftHandPosTmp = new THREE.Vector3();
+  const vrRightHandPosTmp = new THREE.Vector3();
+
+  const animate = (timeMs: number, xrFrame?: XRFrame): void => {
+    perfMonitor.beginFrame();
+    const inVr = vr.isPresenting();
+    let dt = 1 / 72;
+    if (lastFrameTimeMs !== null && inVr === wasPresentingVr) {
+      const rawDt = (timeMs - lastFrameTimeMs) * 0.001;
+      dt = rawDt > 0 && rawDt < 0.25 ? Math.min(rawDt, 0.05) : 1 / 72;
+    }
+    lastFrameTimeMs = timeMs;
+    wasPresentingVr = inVr;
+    elapsed += dt;
+
+    if (inVr) {
+      vr.beginFrame(xrFrame);
+    }
+    const vrMenuOpen = menus.isVrMenuOpen(inVr);
+    const isPilotingAtStart = vehicles.isDriving() || vessels.isPiloting();
+    if (inVr && isPilotingAtStart) {
+      if (!wasPilotingInVr) {
+        captureVrSeatAnchor();
+      } else {
+        vrSeatPose.liveHeadY = vr.getHeadLocalY();
+      }
+      wasPilotingInVr = true;
+    } else {
+      wasPilotingInVr = false;
+    }
+    const activeCarAtStart = vehicles.getActiveVehicle();
+    const activeShipAtStart = vessels.getActiveVessel();
+
+    let cockpitVariant: VrCockpitVariant = 'none';
+    if (inVr && !vrMenuOpen && isPilotingAtStart && !activeCarAtStart?.isBicycle) {
+      if (activeShipAtStart) cockpitVariant = 'vessel';
+      else if (activeCarAtStart?.isKitt) cockpitVariant = 'kitt';
+      else if (activeCarAtStart?.isDelorean) cockpitVariant = 'delorean';
+      else if (activeCarAtStart?.isPolice) cockpitVariant = 'police';
+      else cockpitVariant = 'standard';
+    }
+
+    const equippedWeaponAtStart = player.avatar.getWeaponId();
+    const hasRangedWeapon =
+      equippedWeaponAtStart !== 'none' && !getWeaponById(equippedWeaponAtStart).isMelee;
+    const vrDriveByActive =
+      cockpitVariant !== 'none' && hasRangedWeapon && !vrCockpit.isRightHandGrabbingWheel();
+
+    const vrInput = inVr
+      ? vr.pollInput(
+        input,
+        isPilotingAtStart,
+        vrMenuOpen,
+        vrDriveByActive,
+        vrCockpit.isRightHandGrabbingWheel()
+      )
+      : null;
+    let vrCockpitLeftHandOnWheel = false;
+    let vrCockpitRightHandOnWheel = false;
+    if (vrInput) {
+      if (vrMenuOpen) {
+        if (vrInput.menuClosePressed) {
+          menus.closeVrMenu();
+        } else if (vr.getRightAimRay(vrAimOriginTmp, vrAimDirTmp)) {
+          menus.vrMenu.updatePointer(vrAimOriginTmp, vrAimDirTmp, vrInput.menuSelectPressed);
+        }
+        inputController.isFireHeld = false;
+        vrCockpit.reset();
+        vrWeapons.reset();
+        lastVrWeaponFrame = null;
+      } else {
+        if (vrInput.snapTurnDelta !== 0) {
+          player.yaw += vrInput.snapTurnDelta;
+          vr.cameraRig.rotation.y = player.yaw;
+          player.notifySnapTurn(vrInput.snapTurnDelta);
+        }
+        if (vrInput.locomotionModeToggled) {
+          audio.playUiClick();
+          if (isPilotingAtStart) {
+            captureVrSeatAnchor();
+            vehicles.setVrSeatYOffset(0);
+            vessels.setVrSeatYOffset(0);
+            showToast('🎯 VR-Sitz & Lenkrad zentriert ([L3])');
+          } else {
+            showToast(
+              vr.getLocomotionMode() === 'controller'
+                ? '🧭 VR-Laufrichtung: Linke Hand — frei umsehen beim Gehen ([L3] Wechsel)'
+                : '🧭 VR-Laufrichtung: Blickrichtung / Kopf ([L3] Wechsel)'
+            );
+          }
+        }
+        if (vrInput.qualityModeCycled) {
+          audio.playUiClick();
+          showToast(`🎛️ VR-Grafik: ${vr.getQualitySummaryLabel()} ([R3] Wechsel)`);
+        }
+        if (vrInput.cycleWeaponPressed && !activeCarAtStart?.isBicycle) {
+          cycleOwnedWeapon(1);
+        }
+
+        if (cockpitVariant !== 'none') {
+          const cockpitTx = activeShipAtStart
+            ? vessels.getActiveVrCockpitTransform(vrCockpitPosTmp)
+            : vehicles.getActiveVrCockpitTransform(vrCockpitPosTmp);
+          if (cockpitTx) {
+            vr.getHandTipWorldPosition('left', vrLeftHandPosTmp);
+            vr.getHandTipWorldPosition('right', vrRightHandPosTmp);
+            const steerNorm = activeShipAtStart
+              ? THREE.MathUtils.clamp(vessels.getActiveRudderAngle(), -1, 1)
+              : activeCarAtStart
+                ? THREE.MathUtils.clamp(activeCarAtStart.steerAngle / 0.52, -1, 1)
+                : 0;
+            const cockpitRes = vrCockpit.update({
+              dt,
+              elapsed,
+              variant: cockpitVariant,
+              speedKmh: activeShipAtStart ? vessels.getSpeedKmh() : vehicles.getSpeedKmh(),
+              health: activeCarAtStart ? activeCarAtStart.health : 100,
+              vehicleSteerNorm: steerNorm,
+              musicEnabled: audio.isMusicEnabled(),
+              sirenOn: Boolean(activeCarAtStart?.sirenOn),
+              kittSpeaking: kittAi.update(0) !== null,
+              kittBoostReady: vehicles.isKittTurboBoostReady(),
+              deloreanTimeJumpReady: vehicles.isTimeJumpReady(),
+              deloreanEra: world.getEra(),
+              leftGripSpace: vr.getLeftGripSpace(),
+              rightGripSpace: vr.getRightGripSpace(),
+              leftGripDown: vrInput.leftGripDown,
+              rightGripDown: vrInput.rightGripDown,
+              leftTipWorld: vrLeftHandPosTmp,
+              rightTipWorld: vrRightHandPosTmp,
+              cockpitWorldPos: vrCockpitPosTmp,
+              vehicleYaw: cockpitTx.yaw,
+              vehiclePitch: cockpitTx.pitch,
+              pulseHaptics: (hand, intensity, ms) => vr.pulseHaptics(hand, intensity, ms),
+            });
+            vrCockpitLeftHandOnWheel = cockpitRes.leftHandOnWheel;
+            vrCockpitRightHandOnWheel = cockpitRes.rightHandOnWheel;
+            if (cockpitRes.steerAnalog !== undefined) {
+              input.steerAnalog = cockpitRes.steerAnalog;
+            }
+          }
+        } else {
+          vrCockpit.reset();
+        }
+
+        let pointingAtPiano = false;
+        let nearPiano = false;
+        if (
+          world.getEra() === '1986' &&
+          world.georgianPiano &&
+          !vehicles.isDriving() &&
+          !vessels.isPiloting()
+        ) {
+          vr.getHandTipWorldPosition('left', vrLeftHandPosTmp);
+          vr.getHandTipWorldPosition('right', vrRightHandPosTmp);
+          const hasAim = vr.getRightAimRay(vrAimOriginTmp, vrAimDirTmp);
+          const pianoVr = world.georgianPiano.updateVr(
+            vrLeftHandPosTmp,
+            vrRightHandPosTmp,
+            hasAim ? vrAimOriginTmp : null,
+            hasAim ? vrAimDirTmp : null,
+            vrInput.fireJustPressed,
+            (hand, intensity, ms) => vr.pulseHaptics(hand, intensity, ms)
+          );
+          nearPiano = pianoVr.nearPiano;
+          pointingAtPiano = pianoVr.pointingAtPiano;
+        }
+        vr.setAimRayVisible(nearPiano);
+        const localHeadYaw = vr.getLocalHeadPose(vrLocalHeadPosTmp);
+        lastVrWeaponFrame = vrWeapons.update({
+          dt,
+          elapsed,
+          active: !vrMenuOpen && !tentWake.isActive(),
+          allowHolsterAndMelee: !isPilotingAtStart && !player.isSeated(),
+          allowTwoHandAndReload: !isPilotingAtStart || (vrDriveByActive && !vrCockpitRightHandOnWheel),
+          equippedWeapon: player.avatar.getWeaponId(),
+          ownedWeapons: session.ownedWeapons,
+          ammo: session.ammo,
+          cameraRig: vr.cameraRig,
+          localHeadPos: vrLocalHeadPosTmp,
+          localHeadYaw,
+          leftGripSpace: vr.getLeftGripSpace(),
+          rightGripSpace: vr.getRightGripSpace(),
+          rightRaySpace: vr.getRightRaySpace(),
+          leftGripDown: vrInput.leftGripDown,
+          rightGripDown: vrInput.rightGripDown,
+          leftHoldingProp: vrGrab.isLeftHandHolding(),
+          rightHoldingProp: vrGrab.isRightHandHolding(),
+          world,
+          pulseHaptics: (hand, intensity, ms) => vr.pulseHaptics(hand, intensity, ms),
+        });
+        if (vrInput.fireJustPressed && !pointingAtPiano) triggerWeaponFire();
+        inputController.isFireHeld = !pointingAtPiano && vrInput.fireHeld;
+      }
+    } else {
+      vrCockpit.reset();
+      vrWeapons.reset();
+      lastVrWeaponFrame = null;
+    }
+
+    if (input.toggleMusicPressed) {
+      audio.toggleMusic();
+      input.toggleMusicPressed = false;
+    }
+
+    const paused = menus.isPaused();
+
+    if (!paused) {
+      session.playTimeSec += dt;
+      if (pendingFreshTentWake && world.getEra() === '1986' && world.playerTent) {
+        pendingFreshTentWake = false;
+        tentWake.start(false, false);
+      }
+
+      if (spaceRide.isRiding()) {
+        if (input.toggleCameraPressed) {
+          player.toggleCameraMode();
+        }
+        if (input.interactPressed) {
+          spaceRide.skipToDestination();
+          input.interactPressed = false;
+        } else {
+          spaceRide.update(
+            dt,
+            input,
+            camera,
+            inVr,
+            inVr ? vr.cameraRig : undefined,
+            inVr ? vr.getLocomotionYaw() : undefined,
+            vrInput?.moveAxisX ?? 0,
+            vrInput?.moveAxisY ?? 0
+          );
+        }
+        focusPos.copy(player.position);
+        world.update(elapsed, dt, focusPos);
+      } else if (tentWake.isActive()) {
+        tentWake.update(
+          dt,
+          input,
+          camera,
+          inVr,
+          vr,
+          vrInput?.leftGripDown ?? false,
+          vrInput?.rightGripDown ?? false
+        );
+        focusPos.copy(player.position);
+        vehicles.update(dt, elapsed, input, world, camera, {
+          playerPos: player.position,
+          onFluxReady: gameplayEvents.drivingCallbacks.onFluxReady,
+        });
+        vessels.update(dt, elapsed, input, camera);
+      } else {
+        if (input.toggleCameraPressed && !vehicles.isDriving() && !vessels.isPiloting()) {
+          player.toggleCameraMode();
+        }
+
+        if (player.isSeated() && (input.interactPressed || input.jump)) {
+          player.standUp();
+          audio.playUiClick();
+          input.interactPressed = false;
+          input.jump = false;
+        }
+
+        const payNSprayInteract = input.interactPressed && vehicles.isDriving();
+        if (input.interactPressed) {
+          interactions.executePrimaryInteraction(paused, inVr);
+        }
+        interactions.update(dt, paused);
+
+        // Auto-sync Zero-G EVA locomotion when crossing the Space Station outer airlock hatch
+        player.setZeroGravity(Boolean(world.isPlayerInZeroG?.(player.position)));
+
+        if (world.getEra() === '1986') {
+          if (payNSpray) {
+            payNSpray.update(dt, world, payNSprayInteract);
+          }
+          carExport.update(dt);
+        }
+
+        if (vessels.isPiloting()) {
+          if (inVr && !wasPilotingInVr) {
+            captureVrSeatAnchor();
+            wasPilotingInVr = true;
+          }
+          vessels.update(
+            dt,
+            elapsed,
+            input,
+            camera,
+            { onHorn: (kind) => audio.playShipHorn(kind) },
+            inVr ? vr.cameraRig : undefined,
+            inVr ? vrSeatPose : undefined
+          );
+          if (inVr && cockpitVariant !== 'none') {
+            const tx = vessels.getActiveVrCockpitTransform(vrCockpitPosTmp);
+            if (tx) vrCockpit.syncWorldTransform(vrCockpitPosTmp, tx.yaw, tx.pitch);
+          }
+          vehicles.update(dt, elapsed, input, world, camera, {
+            onFluxReady: gameplayEvents.drivingCallbacks.onFluxReady,
+          });
+          const activeShip = vessels.getActiveVessel();
+          if (activeShip) {
+            focusPos.copy(activeShip.root.position);
+          } else {
+            focusPos.copy(player.position);
+          }
+          if (vrDriveByActive && inputController.isFireHeld && weaponCombat.canFire()) {
+            triggerWeaponFire();
+          }
+        } else if (vehicles.isDriving()) {
+          if (inVr && !wasPilotingInVr) {
+            captureVrSeatAnchor();
+            wasPilotingInVr = true;
+          }
+          vehicles.update(
+            dt,
+            elapsed,
+            input,
+            world,
+            camera,
+            gameplayEvents.drivingCallbacks,
+            inVr ? vr.cameraRig : undefined,
+            inVr ? vrSeatPose : undefined
+          );
+          if (inVr && cockpitVariant !== 'none') {
+            const tx = vehicles.getActiveVrCockpitTransform(vrCockpitPosTmp);
+            if (tx) vrCockpit.syncWorldTransform(vrCockpitPosTmp, tx.yaw, tx.pitch);
+          }
+          vessels.setEra(world.getEra());
+          vessels.update(dt, elapsed, input, camera);
+          const car = vehicles.getActiveVehicle();
+          if (car) {
+            focusPos.set(car.x, car.y, car.z);
+            if (car.isBicycle) {
+              player.avatar.setVisible(!inVr);
+              if (!inVr) {
+                player.avatar.root.position.set(car.x, car.y, car.z);
+                player.avatar.root.rotation.order = 'YXZ';
+                player.avatar.root.rotation.y = car.yaw;
+                player.avatar.root.rotation.x = car.car.root.rotation.x;
+                player.avatar.root.rotation.z = car.car.root.rotation.z;
+                player.avatar.updateCycling(
+                  dt,
+                  car.crankAngle,
+                  car.steerAngle,
+                  car.speed,
+                  car.airborne,
+                  input.sprint
+                );
+              }
+            }
+          } else {
+            focusPos.copy(player.position);
+          }
+          if (vrDriveByActive && inputController.isFireHeld && weaponCombat.canFire()) {
+            triggerWeaponFire();
+          }
+        } else {
+          activeVehicleObstacles.length = 0;
+          const obsIdx = vehicles.appendPlayerObstacles(
+            activeVehicleObstacles,
+            vehicleObstaclePool,
+            0
+          );
+          police.appendPlayerObstacles(activeVehicleObstacles, vehicleObstaclePool, obsIdx);
+
+          if (inVr) {
+            if (!vrMenuOpen) {
+              const swimRes = vrSwim.update(
+                dt,
+                player.isSwimming(),
+                vr.cameraRig,
+                vr.getHeadWorldYaw(),
+                vr.getLeftGripSpace(),
+                vr.getRightGripSpace()
+              );
+              vrZeroGPushOff.update(
+                dt,
+                player.isZeroGravity(),
+                world,
+                vr.cameraRig,
+                vr.getLeftGripSpace(),
+                vr.getRightGripSpace()
+              );
+              player.updateVr(
+                dt,
+                input,
+                world,
+                vr.cameraRig,
+                vr.getLocomotionYaw(),
+                vr.getHeadWorldYaw(),
+                vrInput?.moveAxisX ?? 0,
+                vrInput?.moveAxisY ?? 0,
+                activeVehicleObstacles,
+                swimRes.velX,
+                swimRes.velZ
+              );
+            }
+          } else {
+            player.avatar.setCarrying(vrGrab.isDesktopHolding());
+            const prevJump = input.jump;
+            if (world.nightclub?.isDancing()) input.jump = false;
+            player.update(dt, input, world, camera, activeVehicleObstacles);
+            input.jump = prevJump;
+          }
+          if (
+            inputController.isFireHeld &&
+            player.avatar.getWeaponId() !== 'none' &&
+            weaponCombat.canFire()
+          ) {
+            triggerWeaponFire();
+          }
+          if (world.getEra() !== 'backrooms') {
+            vehicles.update(dt, elapsed, input, world, camera, {
+              playerPos: player.position,
+              onFluxReady: gameplayEvents.drivingCallbacks.onFluxReady,
+            });
+            vessels.update(dt, elapsed, input, camera);
+          }
+          focusPos.copy(player.position);
+        }
+      }
+
+      if (!inVr) {
+        vrGrab.updateDesktop(
+          dt,
+          elapsed,
+          world,
+          camera,
+          player.position,
+          player.avatar.root.rotation.y,
+          player.cameraMode,
+          !vehicles.isDriving() &&
+          !vessels.isPiloting() &&
+          !player.isSeated() &&
+          player.avatar.getWeaponId() === 'none'
+        );
+        player.avatar.setCarrying(vrGrab.isDesktopHolding());
+      }
+    } else {
+      const activeShip = vessels.getActiveVessel();
+      const car = vehicles.getActiveVehicle();
+      if (activeShip) focusPos.copy(activeShip.root.position);
+      else if (car) focusPos.set(car.x, car.y, car.z);
+      else focusPos.copy(player.position);
+      menus.updatePausedShowcaseCamera(dt, camera);
+    }
+
+    weaponCombat.update(dt);
+    if (fireBurp.isActive()) {
+      if (player.cameraMode === 'first' && !vehicles.isDriving()) {
+        camera.getWorldPosition(burpOriginTmp);
+        camera.getWorldDirection(burpDirTmp);
+        burpOriginTmp.addScaledVector(burpDirTmp, 0.32);
+        burpOriginTmp.y -= 0.16;
+      } else {
+        player.avatar.getMouthWorldPosition(burpOriginTmp, burpDirTmp);
+      }
+      fireBurp.update(dt, burpOriginTmp, burpDirTmp);
+    }
+
+    inputController.clearOneShotFlags();
+    const delorean = vehicles.getDelorean();
+    world.setPredatorTargetContext?.(
+      vehicles.isDriving(),
+      delorean?.x ?? 0,
+      delorean?.z ?? 0
+    );
+    world.update(elapsed, dt, focusPos);
+    player.setDrunkness(world.nightclub?.getDrunkness() ?? 0);
+    if (world.nightclub) {
+      world.nightclub.setDanceSpaceInput(!paused && input.jump);
+      const dance = world.nightclub.getDanceState();
+      player.avatar.setDancing(dance.active, dance.beatPhase, dance.hype);
+    }
+    const syncedEra = world.getEra();
+    if (syncedEra !== lastSyncedEra) {
+      lastSyncedEra = syncedEra;
+      vehicles.setEra(syncedEra);
+      vessels.setEra(syncedEra);
+      if (syncedEra === 'backrooms') {
+        wanted.reset();
+        police.reset();
+        vrGrab.releaseAll();
+      }
+    }
+
+    if (!paused) {
+      activeMovingHitboxes.length = 0;
+      vehicles.appendMovingHitboxes(activeMovingHitboxes, movingHitboxPool, 0);
+      ragdollSystem.update(dt, world, activeMovingHitboxes);
+      if (vrGrab.applyVehicleImpacts(world, activeMovingHitboxes) > 0) {
+        audio.playUiClick();
+      }
+    }
+
+    const activeCar = vehicles.getActiveVehicle();
+    const activeVessel = vessels.getActiveVessel();
+    const isPilotingAny = vehicles.isDriving() || vessels.isPiloting();
+    const activeSpeedKmh = vessels.isPiloting() ? vessels.getSpeedKmh() : vehicles.getSpeedKmh();
+    const currentEra = world.getEra();
+    const zoneName = world.getZoneName(focusPos.x, focusPos.y, focusPos.z);
+    gameplayEvents.updatePoliceAndWanted(dt, elapsed, paused, focusPos, zoneName);
+
+    const engineLoad = vessels.isPiloting() ? vessels.getEngineLoad() : vehicles.getEngineLoad();
+    const clubAudioHint = world.nightclub?.getAudioHint(focusPos);
+    audio.update(
+      focusPos.x,
+      engineLoad,
+      paused && !menus.isSafeSpaceOpen(),
+      gameplayEvents.computeSirenAudioParams(focusPos),
+      focusPos.z,
+      currentEra,
+      clubAudioHint
+    );
+
+    // Sync Web Audio HRTF 3D AudioListener & spatial sources (sirens, K.I.T.T. dash, Club Eclipse, ocean, engine)
+    if (inVr) {
+      vr.getHeadWorldPosition(listenerPosTmp);
+      vr.getHeadWorldQuaternion(listenerQuatTmp);
+    } else {
+      camera.getWorldPosition(listenerPosTmp);
+      camera.getWorldQuaternion(listenerQuatTmp);
+    }
+    listenerFwdTmp.set(0, 0, -1).applyQuaternion(listenerQuatTmp);
+    listenerUpTmp.set(0, 1, 0).applyQuaternion(listenerQuatTmp);
+
+    spatialAudioScratch.playerX = focusPos.x;
+    spatialAudioScratch.playerY = focusPos.y;
+    spatialAudioScratch.playerZ = focusPos.z;
+    spatialAudioScratch.sirenSource = gameplayEvents.getNearestSirenWorldPos(focusPos, sirenSourceTmp)
+      ? sirenSourceTmp
+      : null;
+    if (activeCar?.isKitt) {
+      const fwdX = Math.sin(activeCar.yaw);
+      const fwdZ = Math.cos(activeCar.yaw);
+      const leftX = Math.cos(activeCar.yaw);
+      const leftZ = -Math.sin(activeCar.yaw);
+      kittDashPosTmp.set(
+        activeCar.x + fwdX * 0.72 + leftX * 0.06,
+        activeCar.y + 0.86,
+        activeCar.z + fwdZ * 0.72 + leftZ * 0.06
+      );
+      spatialAudioScratch.kittDashPos = kittDashPosTmp;
+    } else {
+      spatialAudioScratch.kittDashPos = null;
+    }
+    if (activeCar && !activeCar.isBicycle) {
+      const fwdX = Math.sin(activeCar.yaw);
+      const fwdZ = Math.cos(activeCar.yaw);
+      const bayOffset = activeCar.isDelorean ? -1.35 : 1.45;
+      engineSourceTmp.set(
+        activeCar.x + fwdX * bayOffset,
+        activeCar.y + 0.65,
+        activeCar.z + fwdZ * bayOffset
+      );
+      spatialAudioScratch.engineSource = engineSourceTmp;
+    } else if (activeVessel) {
+      const yaw = activeVessel.root.rotation.y;
+      engineSourceTmp.set(
+        activeVessel.root.position.x - Math.sin(yaw) * 2.0,
+        activeVessel.root.position.y + 0.5,
+        activeVessel.root.position.z - Math.cos(yaw) * 2.0
+      );
+      spatialAudioScratch.engineSource = engineSourceTmp;
+    } else {
+      spatialAudioScratch.engineSource = null;
+    }
+    spatialAudioScratch.clubAudio = clubAudioHint;
+    audio.updateSpatial(spatialAudioScratch);
+
+    if (inVr) {
+      vrHaptics.update(dt, !paused);
+      engineHapticsScratch.active = !paused && !vrMenuOpen && isPilotingAny;
+      engineHapticsScratch.speedKmh = activeSpeedKmh;
+      engineHapticsScratch.isElectric = Boolean(activeCar?.isElectric);
+      engineHapticsScratch.isBicycle = Boolean(activeCar?.isBicycle);
+      engineHapticsScratch.isVessel = Boolean(activeVessel);
+      engineHapticsScratch.throttle = engineLoad.throttle;
+      engineHapticsScratch.leftOnWheel = vrCockpitLeftHandOnWheel;
+      engineHapticsScratch.rightOnWheel = vrCockpitRightHandOnWheel;
+      vrHaptics.updateVehicleEngine(dt, engineHapticsScratch);
+    }
+
+    const kittSubtitle = paused ? null : kittAi.update(dt);
+    const promptText = spaceRide.isRiding()
+      ? '[F] Weltraum-Lift-Fahrt überspringen'
+      : tentWake.isActive()
+        ? tentWake.getPromptText(inVr)
+        : interactions.getPromptText(paused, inVr);
+    const equippedWeaponId = player.avatar.getWeaponId();
+    const equippedWeaponDef = equippedWeaponId === 'none' ? null : getWeaponById(equippedWeaponId);
+    const weaponAmmo =
+      equippedWeaponDef && !equippedWeaponDef.isMelee
+        ? (session.ammo[equippedWeaponId] ?? 0)
+        : null;
+
+    if (!inVr) {
+      menus.updateDesktopHud(
+        {
+          cameraMode: player.cameraMode,
+          musicEnabled: audio.isMusicEnabled(),
+          money: session.money,
+          health: session.health,
+          weaponName: equippedWeaponDef ? equippedWeaponDef.name : null,
+          weaponAmmo,
+          zoneName,
+          promptText,
+          inVehicle: isPilotingAny,
+          isBicycle: activeCar?.isBicycle ?? false,
+          isDelorean: activeCar?.isDelorean ?? false,
+          isKitt: activeCar?.isKitt ?? false,
+          speedKmh: activeSpeedKmh,
+          timeEra: currentEra,
+          isZeroG: player.isZeroGravity(),
+          fluxCooldownSec: vehicles.getFluxCooldownSec(),
+          fluxReady: vehicles.isFluxReady(),
+          kittSubtitle,
+          wantedLevel: wanted.getLevel(),
+          wantedPhase: wanted.getPhase(),
+          policeBanner: gameplayEvents.getPoliceBanner(),
+          bazookaOrder: world.bazookaCooking?.getHudSnapshot() ?? null,
+        },
+        focusPos,
+        camera,
+        perfMonitor.getSnapshot()
+      );
+    }
+
+    let wristInView = false;
+    if (menus.hasStarted()) {
+      let shouldRenderMinimap = true;
+      if (inVr) {
+        wristInView = vr.isWristHudInView();
+        vrMinimapTimer += dt;
+        if (!wristInView) {
+          shouldRenderMinimap = false;
+        } else if (!wasWristInView || vrMinimapTimer >= VR_MINIMAP_INTERVAL) {
+          vrMinimapTimer = 0;
+          shouldRenderMinimap = true;
+        } else {
+          shouldRenderMinimap = false;
+        }
+        wasWristInView = wristInView;
+      }
+
+      if (shouldRenderMinimap) {
+        const activeHeadYaw = inVr ? vr.getHeadWorldYaw() : player.yaw;
+        let fwdX = -Math.sin(activeHeadYaw);
+        let fwdZ = -Math.cos(activeHeadYaw);
+        if (activeCar) {
+          fwdX = Math.sin(activeCar.yaw);
+          fwdZ = Math.cos(activeCar.yaw);
+        } else if (activeVessel) {
+          fwdX = Math.sin(activeVessel.root.rotation.y);
+          fwdZ = Math.cos(activeVessel.root.rotation.y);
+        }
+        minimap.render(
+          focusPos.x,
+          focusPos.z,
+          fwdX,
+          fwdZ,
+          vehicles.getMinimapMarkers(),
+          currentEra === '1986' ? police.getMinimapMarkers() : [],
+          elapsed,
+          currentEra === '1986' && wanted.getPhase() === 'searching',
+          currentEra,
+          currentEra === 'cretaceous' ? (world.getDinoMinimapMarkers?.() ?? []) : [],
+          vessels.getMinimapMarkers()
+        );
+        if (inVr) {
+          vr.markMinimapDirty();
+        }
+      }
+    } else if (inVr) {
+      wristInView = vr.isWristHudInView();
+    }
+
+    if (inVr) {
+      if (vrMenuOpen) {
+        menus.updateVrMenuFrame(dt);
+      }
+      const handsOnActive =
+        !paused && !isPilotingAny && !vrMenuOpen && !tentWake.isActive() && currentEra === '1986';
+      vr.getHandTipWorldPosition('left', vrLeftHandPosTmp);
+      vr.getHandTipWorldPosition('right', vrRightHandPosTmp);
+
+      const grillRes = vrBazookaGrill.update({
+        dt,
+        elapsed,
+        active: handsOnActive,
+        playerPos: player.position,
+        service: world.bazookaCooking,
+        leftGripSpace: vr.getLeftGripSpace(),
+        rightGripSpace: vr.getRightGripSpace(),
+        leftGripDown: vrInput?.leftGripDown ?? false,
+        rightGripDown: vrInput?.rightGripDown ?? false,
+        leftTipWorld: vrLeftHandPosTmp,
+        rightTipWorld: vrRightHandPosTmp,
+      });
+      lastGrillLeftBusy = grillRes.leftGripBusy;
+      lastGrillRightBusy = grillRes.rightGripBusy;
+
+      vrElevatorButtons.update(
+        dt,
+        handsOnActive,
+        world.hederaElevatorButtons,
+        vrLeftHandPosTmp,
+        vrRightHandPosTmp
+      );
+
+      const safeRes = vrSafeDial.update(
+        dt,
+        handsOnActive,
+        world.cliffVillaSafe,
+        vr.getLeftGripSpace(),
+        vr.getRightGripSpace(),
+        vrInput?.leftGripDown ?? false,
+        vrInput?.rightGripDown ?? false
+      );
+      lastSafeLeftBusy = safeRes.leftGripBusy;
+      lastSafeRightBusy = safeRes.rightGripBusy;
+
+      const checkoutHeadYaw = vr.getLocalHeadPose(vrLocalHeadPosTmp);
+      const checkoutRes = vrSupermarketCheckout.update({
+        dt,
+        elapsed,
+        active: handsOnActive,
+        checkout: world.supermarketCheckout,
+        vrGrab,
+        cameraRig: vr.cameraRig,
+        localHeadPos: vrLocalHeadPosTmp,
+        localHeadYaw: checkoutHeadYaw,
+        leftGripSpace: vr.getLeftGripSpace(),
+        rightGripSpace: vr.getRightGripSpace(),
+        leftGripDown: vrInput?.leftGripDown ?? false,
+        rightGripDown: vrInput?.rightGripDown ?? false,
+      });
+      lastCheckoutLeftBusy = checkoutRes.leftGripBusy;
+      lastCheckoutRightBusy = checkoutRes.rightGripBusy;
+
+      vrGrab.update(
+        dt,
+        elapsed,
+        world,
+        vr.getLeftGripSpace(),
+        vr.getRightGripSpace(),
+        vrInput?.leftGripDown ?? false,
+        vrInput?.rightGripDown ?? false,
+        !isPilotingAny && !vrMenuOpen,
+        !(lastVrWeaponFrame?.leftGripBusy || lastGrillLeftBusy || lastSafeLeftBusy || lastCheckoutLeftBusy),
+        !(lastVrWeaponFrame?.rightGripBusy || lastGrillRightBusy || lastSafeRightBusy || lastCheckoutRightBusy)
+      );
+
+      vrPetInteraction.update(
+        dt,
+        handsOnActive,
+        world.petShopInteractive,
+        vrLeftHandPosTmp,
+        vrRightHandPosTmp,
+        vrGrab.isLeftHandHolding(),
+        vrGrab.isRightHandHolding()
+      );
+
+      vr.getHeadWorldPosition(vrHeadWorldPosTmp);
+      vr.getHeadWorldQuaternion(vrHeadWorldQuatTmp);
+      vrConsumables.update(dt, !paused && !vrMenuOpen, vrGrab, vrHeadWorldPosTmp, vrHeadWorldQuatTmp);
+      vrBinoculars.updateAndRender(
+        renderer,
+        scene,
+        !paused && !vrMenuOpen && !isPilotingAny,
+        vrGrab,
+        vrHeadWorldPosTmp,
+        vrHeadWorldQuatTmp
+      );
+
+      vr.updateOverlays(dt, activeSpeedKmh, isPilotingAny, vrMenuOpen);
+      vr.updateWristHud(
+        {
+          money: session.money,
+          health: session.health,
+          zoneName,
+          weaponName: equippedWeaponDef ? equippedWeaponDef.name : null,
+          weaponAmmo,
+          weaponMagAmmo: lastVrWeaponFrame?.magAmmo ?? null,
+          weaponMagCapacity: lastVrWeaponFrame?.magCapacity ?? null,
+          weaponStatusHint: lastVrWeaponFrame?.statusHint ?? null,
+          promptText: vrMenuOpen ? null : promptText,
+          inVehicle: isPilotingAny,
+          speedKmh: activeSpeedKmh,
+          bazookaOrder: world.bazookaCooking?.getHudSnapshot() ?? null,
+          perf: perfMonitor.getSnapshot(),
+        },
+        vrMenuOpen,
+        wristInView
+      );
+      renderer.render(scene, camera);
+    } else {
+      // Still animate the Villa safe door smoothly & tick consumable respawns on Desktop
+      vrSafeDial.update(
+        dt,
+        false,
+        world.cliffVillaSafe,
+        vr.getLeftGripSpace(),
+        vr.getRightGripSpace(),
+        false,
+        false
+      );
+      vrConsumables.update(dt, false, vrGrab, vrHeadWorldPosTmp, vrHeadWorldQuatTmp);
+      composer.render();
+    }
+
+    const portalStats = world.getPortalCullingStats?.();
+    perfMonitor.endFrame(dt, portalStats?.culled ?? 0, portalStats?.total ?? 0);
+  };
+
+  renderer.setAnimationLoop(animate);
+
+  return (): void => {
+    renderer.setAnimationLoop(null);
+    window.removeEventListener('resize', onWindowResize);
+    inputController.dispose();
+    menus.dispose();
+    vrBinoculars.dispose();
+    vr.dispose();
+  };
+}
+
+bootstrap();

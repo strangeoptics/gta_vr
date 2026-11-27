@@ -1,0 +1,507 @@
+import type { HudState } from '../types';
+import {
+  formatPlayTime,
+  type PlayerSlotId,
+  type PlayerSlotSave,
+} from '../player/PlayerProfiles';
+import { formatMoney } from '../player/ShopCatalog';
+import { INGREDIENTS } from '../world/bazooka/BazookaRecipes';
+import { getRequiredElement, hexToCss } from './domUtils';
+
+export interface HudCallbacks {
+  onResumeClick: () => void;
+  onSelectPlayer: (slotId: PlayerSlotId) => void;
+  onRenameActivePlayer: (newName: string) => void;
+  onResetActivePlayer: () => void;
+}
+
+/**
+ * Dirty-checked DOM controller for the 80s neon HUD and Start/Pause overlay
+ * (including multi-player profile switching and Reset-to-0 controls).
+ */
+export class HudController {
+  private readonly hudEl: HTMLElement;
+  private readonly overlayEl: HTMLElement;
+  private readonly overlaySubtitleEl: HTMLElement;
+  private readonly startBtnEl: HTMLButtonElement;
+  private readonly resetBtnEl: HTMLButtonElement;
+  private readonly profilesEl: HTMLElement;
+  private readonly renameInputEl: HTMLInputElement;
+  private readonly renameBtnEl: HTMLButtonElement;
+  private readonly brandEl: HTMLElement;
+  private readonly moneyEl: HTMLElement;
+  private readonly healthEl: HTMLElement;
+  private readonly fluxEl: HTMLElement;
+  private readonly flashEl: HTMLElement;
+  private readonly wakeEyelidEl: HTMLElement;
+  private readonly cameraEl: HTMLElement;
+  private readonly audioEl: HTMLElement;
+  private readonly weaponEl: HTMLElement;
+  private readonly zoneEl: HTMLElement;
+  private readonly promptEl: HTMLElement;
+  private readonly kittSubtitleEl: HTMLElement;
+  private readonly kittSpeakerEl: HTMLElement;
+  private readonly kittTextEl: HTMLElement;
+  private readonly speedBoxEl: HTMLElement;
+  private readonly speedValEl: HTMLElement;
+  private readonly controlsHintEl: HTMLElement;
+  private readonly wantedPanelEl: HTMLElement;
+  private readonly wantedStatusEl: HTMLElement;
+  private readonly wantedStarEls: HTMLElement[];
+  private readonly policeBannerEl: HTMLElement;
+  private readonly policeBannerTitleEl: HTMLElement;
+  private readonly policeBannerSubEl: HTMLElement;
+  private readonly orderTicketEl: HTMLElement;
+  private readonly orderProgressEl: HTMLElement;
+  private readonly orderNameEl: HTMLElement;
+  private readonly orderLayersEl: HTMLElement;
+
+  private lastState: Partial<HudState> = {};
+  private lastOrderTicketKey = '';
+  private lastWakeBlackout = -1;
+  private resetConfirmArmed = false;
+  private resetConfirmTimer: number | null = null;
+  private readonly abortController = new AbortController();
+
+  constructor(private readonly callbacks: HudCallbacks) {
+    this.hudEl = this.getEl('hud');
+    this.overlayEl = this.getEl('overlay');
+    this.overlaySubtitleEl = this.getEl('overlay-subtitle');
+    this.startBtnEl = this.getEl('start-btn') as HTMLButtonElement;
+    this.resetBtnEl = this.getEl('reset-save-btn') as HTMLButtonElement;
+    this.profilesEl = this.getEl('overlay-profiles');
+    this.renameInputEl = this.getEl('profile-rename-input') as HTMLInputElement;
+    this.renameBtnEl = this.getEl('profile-rename-btn') as HTMLButtonElement;
+    this.brandEl = this.getEl('hud-brand');
+    this.moneyEl = this.getEl('hud-money');
+    this.healthEl = this.getEl('hud-health');
+    this.fluxEl = this.getEl('hud-flux');
+    this.flashEl = this.getEl('timejump-flash');
+    this.wakeEyelidEl = this.getEl('wake-eyelid-overlay');
+    this.cameraEl = this.getEl('hud-camera');
+    this.audioEl = this.getEl('hud-audio');
+    this.weaponEl = this.getEl('hud-weapon');
+    this.zoneEl = this.getEl('hud-zone');
+    this.promptEl = this.getEl('hud-prompt');
+    this.kittSubtitleEl = this.getEl('hud-kitt-subtitle');
+    this.kittSpeakerEl = this.getEl('hud-kitt-speaker');
+    this.kittTextEl = this.getEl('hud-kitt-text');
+    this.speedBoxEl = this.getEl('hud-speed-box');
+    this.speedValEl = this.getEl('hud-speed-value');
+    this.controlsHintEl = this.getEl('hud-controls-hint');
+    this.wantedPanelEl = this.getEl('hud-wanted');
+    this.wantedStatusEl = this.getEl('hud-wanted-status');
+    this.wantedStarEls = Array.from(
+      this.getEl('hud-wanted-stars').querySelectorAll<HTMLElement>('.wanted-star')
+    );
+    this.policeBannerEl = this.getEl('hud-police-banner');
+    this.policeBannerTitleEl = this.getEl('hud-police-banner-title');
+    this.policeBannerSubEl = this.getEl('hud-police-banner-sub');
+    this.orderTicketEl = this.getEl('hud-order-ticket');
+    this.orderProgressEl = this.getEl('hud-order-progress');
+    this.orderNameEl = this.getEl('hud-order-name');
+    this.orderLayersEl = this.getEl('hud-order-layers');
+
+    const { signal } = this.abortController;
+
+    this.startBtnEl.addEventListener(
+      'click',
+      () => {
+        this.disarmResetConfirm();
+        this.callbacks.onResumeClick();
+      },
+      { signal }
+    );
+
+    this.resetBtnEl.addEventListener(
+      'click',
+      () => {
+        if (!this.resetConfirmArmed) {
+          this.armResetConfirm();
+          return;
+        }
+        this.disarmResetConfirm();
+        this.callbacks.onResetActivePlayer();
+      },
+      { signal }
+    );
+
+    const commitRename = (): void => {
+      this.callbacks.onRenameActivePlayer(this.renameInputEl.value);
+      this.renameInputEl.blur();
+    };
+    this.renameBtnEl.addEventListener('click', commitRename, { signal });
+    this.renameInputEl.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitRename();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          this.renameInputEl.blur();
+        }
+      },
+      { signal }
+    );
+  }
+
+  private getEl(id: string): HTMLElement {
+    return getRequiredElement(id, 'HUD');
+  }
+
+  public triggerTimeJumpFlash(): void {
+    this.flashEl.classList.remove('is-active');
+    void this.flashEl.offsetWidth;
+    this.flashEl.classList.add('is-active');
+  }
+
+  public setWakeBlackout(alpha: number): void {
+    const clamped = Math.max(0, Math.min(1, alpha));
+    if (Math.abs(clamped - this.lastWakeBlackout) < 0.005) return;
+    this.lastWakeBlackout = clamped;
+    this.wakeEyelidEl.style.opacity = clamped <= 0.005 ? '0' : clamped.toFixed(3);
+  }
+
+  private armResetConfirm(): void {
+    this.resetConfirmArmed = true;
+    this.resetBtnEl.classList.add('is-confirm');
+    this.resetBtnEl.textContent = '⚠ Wirklich auf 0 zurücksetzen? Nochmal klicken';
+    if (this.resetConfirmTimer !== null) {
+      window.clearTimeout(this.resetConfirmTimer);
+    }
+    this.resetConfirmTimer = window.setTimeout(() => {
+      this.disarmResetConfirm();
+    }, 4500);
+  }
+
+  private disarmResetConfirm(): void {
+    this.resetConfirmArmed = false;
+    this.resetBtnEl.classList.remove('is-confirm');
+    this.resetBtnEl.textContent = '↺ Spielstand zurücksetzen (Start bei 0)';
+    if (this.resetConfirmTimer !== null) {
+      window.clearTimeout(this.resetConfirmTimer);
+      this.resetConfirmTimer = null;
+    }
+  }
+
+  /** Renders the 3 selectable player profile cards and their individual save states in the ESC menu. */
+  public renderProfiles(profiles: readonly PlayerSlotSave[], activeSlotId: PlayerSlotId): void {
+    this.profilesEl.innerHTML = '';
+
+    const activeProfile = profiles.find((p) => p.slotId === activeSlotId);
+    if (activeProfile && document.activeElement !== this.renameInputEl) {
+      this.renameInputEl.value = activeProfile.name;
+    }
+
+    for (const profile of profiles) {
+      const isActive = profile.slotId === activeSlotId;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `profile-card${isActive ? ' is-active' : ''}`;
+
+      const topRow = document.createElement('div');
+      topRow.className = 'profile-card-top';
+
+      const swatch = document.createElement('span');
+      swatch.className = 'profile-swatch';
+      swatch.style.background = `linear-gradient(135deg, ${hexToCss(profile.appearance.shirtHex)} 52%, ${hexToCss(profile.appearance.innerTeeHex)} 52%)`;
+
+      const nameWrap = document.createElement('div');
+      nameWrap.className = 'profile-name-wrap';
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'profile-name';
+      nameEl.textContent = profile.name;
+
+      const typeEl = document.createElement('div');
+      typeEl.className = 'profile-type';
+      typeEl.textContent = profile.appearance.bodyType === 'female' ? 'Weiblich' : 'Männlich';
+
+      nameWrap.append(nameEl, typeEl);
+      topRow.append(swatch, nameWrap);
+
+      if (isActive) {
+        const badge = document.createElement('span');
+        badge.className = 'profile-active-badge';
+        badge.textContent = 'AKTIV';
+        topRow.append(badge);
+      }
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'profile-meta';
+      const cashStr = formatMoney(profile.money);
+      if (profile.isFresh) {
+        metaEl.textContent = `${cashStr} · Start bei 0`;
+      } else {
+        const timeStr = formatPlayTime(profile.playTimeSec);
+        metaEl.textContent = `${cashStr} · ${profile.zoneName} · ${timeStr}`;
+      }
+
+      btn.append(topRow, metaEl);
+      btn.addEventListener('click', () => {
+        this.disarmResetConfirm();
+        if (!isActive) {
+          this.callbacks.onSelectPlayer(profile.slotId);
+        }
+      });
+
+      this.profilesEl.append(btn);
+    }
+  }
+
+  public update(state: HudState): void {
+    const prev = this.lastState;
+
+    if (prev.visible !== state.visible) {
+      this.hudEl.classList.toggle('hidden', !state.visible);
+      prev.visible = state.visible;
+    }
+
+    if (
+      prev.paused !== state.paused ||
+      prev.hasStarted !== state.hasStarted ||
+      prev.devPanelOpen !== state.devPanelOpen ||
+      prev.safeSpaceUiOpen !== state.safeSpaceUiOpen
+    ) {
+      const showOverlay =
+        state.paused && (!state.hasStarted || (!state.devPanelOpen && !state.safeSpaceUiOpen));
+      this.overlayEl.classList.toggle('hidden', !showOverlay);
+      if (!showOverlay) {
+        this.disarmResetConfirm();
+      }
+      if (state.hasStarted) {
+        this.startBtnEl.textContent = 'WEITERSPIELEN';
+        this.overlaySubtitleEl.textContent =
+          'Pausiert — Spieler wechseln, Spielstand zurücksetzen oder fortsetzen.';
+      } else {
+        this.startBtnEl.textContent = 'SPIEL STARTEN';
+        this.overlaySubtitleEl.textContent =
+          'Erkunde den sonnengetränkten Ocean Drive kurz nach dem Sommerregen.';
+      }
+      prev.paused = state.paused;
+      prev.hasStarted = state.hasStarted;
+      prev.devPanelOpen = state.devPanelOpen;
+      prev.safeSpaceUiOpen = state.safeSpaceUiOpen;
+    }
+
+    if (prev.timeEra !== state.timeEra) {
+      const isDino = state.timeEra === 'cretaceous';
+      this.brandEl.textContent =
+        state.timeEra === 'orbit'
+          ? 'GEOSTATIONÄRER ORBIT · 35.786 KM'
+          : state.timeEra === 'backrooms'
+            ? 'THE BACKROOMS · LEVEL 0'
+            : isDino
+              ? 'KREIDEZEIT · 66 MIO. V. CHR.'
+              : "PALM CITY '86";
+      this.brandEl.classList.toggle('is-cretaceous', isDino);
+    }
+
+    if (
+      prev.timeEra !== state.timeEra ||
+      prev.isDelorean !== state.isDelorean ||
+      prev.fluxCooldownSec !== state.fluxCooldownSec ||
+      prev.fluxReady !== state.fluxReady
+    ) {
+      const showFlux = state.isDelorean || state.timeEra === 'cretaceous';
+      this.fluxEl.classList.toggle('hidden', !showFlux);
+      if (showFlux) {
+        if (state.fluxCooldownSec > 0) {
+          const mins = Math.floor(state.fluxCooldownSec / 60);
+          const secs = String(state.fluxCooldownSec % 60).padStart(2, '0');
+          this.fluxEl.textContent = `⚡ Flux: ${mins}:${secs}`;
+          this.fluxEl.classList.add('is-charging');
+        } else {
+          this.fluxEl.textContent =
+            state.timeEra === 'cretaceous' ? '⚡ Flux: BEREIT (88 MPH)' : '⚡ Flux: BEREIT';
+          this.fluxEl.classList.remove('is-charging');
+        }
+      }
+      prev.fluxCooldownSec = state.fluxCooldownSec;
+      prev.fluxReady = state.fluxReady;
+    }
+
+    if (
+      prev.cameraMode !== state.cameraMode ||
+      prev.inVehicle !== state.inVehicle ||
+      prev.isBicycle !== state.isBicycle ||
+      prev.isDelorean !== state.isDelorean ||
+      prev.isKitt !== state.isKitt ||
+      prev.isZeroG !== state.isZeroG ||
+      prev.timeEra !== state.timeEra
+    ) {
+      if (state.inVehicle) {
+        this.cameraEl.textContent = 'Kamera: Verfolger';
+        const jumpLabel =
+          state.timeEra === 'cretaceous' ? 'Rücksprung (88 MPH)' : 'Zeitsprung (88 MPH)';
+        this.controlsHintEl.textContent = state.isBicycle
+          ? '[WASD] Radfahren · [Shift] Sprint & Klingel · [Leertaste] Bunny-Hop · [F] Absteigen · [M] Synth · [Esc] Pause'
+          : state.isDelorean
+            ? `[WASD] Fahren · [Shift] ${jumpLabel} · [Leertaste] Drift · [F] Aussteigen · [M] Synth · [Esc] Pause`
+            : state.isKitt
+              ? '[WASD] Fahren · [Shift] Turbo-Boost · [Leertaste] Drift · [F] Aussteigen · [M] Synth · [Esc] Pause'
+              : '[WASD] Fahren · [Leertaste] Handbremse/Drift · [F] Aussteigen · [M] Synth · [Esc] Pause';
+      } else {
+        this.cameraEl.textContent =
+          state.cameraMode === 'first' ? 'Kamera: 1. Person' : 'Kamera: 3. Person';
+        this.controlsHintEl.textContent =
+          state.isZeroG
+            ? '[WASD] Kleine Steuerdüsen · [Leertaste] Hoch / Abstoßen · [Shift] Runter · [F] Schleuse · [V] Kamera · [Esc] Pause'
+            : state.timeEra === 'orbit'
+              ? '[WASD] Raumstation erkunden · [F] Raumanzug / Schleuse / Rückfahrt · [V] Kamera · [Esc] Pause'
+              : state.timeEra === 'cretaceous'
+                ? '[WASD] Steppe/Urwald erkunden · [F] In DeLorean einsteigen · [V] Kamera · [Esc] Pause'
+                : '[WASD] Laufen · [LMB] Waffe/Aufheben · [1-6] Wechseln · [F] Shop/Auto · [V] Kamera · [Esc] Pause';
+      }
+      prev.cameraMode = state.cameraMode;
+      prev.isBicycle = state.isBicycle;
+      prev.isDelorean = state.isDelorean;
+      prev.isKitt = state.isKitt;
+      prev.isZeroG = state.isZeroG;
+      prev.timeEra = state.timeEra;
+    }
+
+    if (prev.money !== state.money) {
+      this.moneyEl.textContent = formatMoney(state.money);
+      prev.money = state.money;
+    }
+
+    if (prev.health !== state.health) {
+      this.healthEl.textContent = `♥ ${Math.round(state.health)}`;
+      prev.health = state.health;
+    }
+
+    if (prev.musicEnabled !== state.musicEnabled) {
+      this.audioEl.textContent = state.musicEnabled ? 'Synth: An' : 'Synth: Aus';
+      prev.musicEnabled = state.musicEnabled;
+    }
+
+    if (prev.weaponName !== state.weaponName || prev.weaponAmmo !== state.weaponAmmo) {
+      if (state.weaponName) {
+        this.weaponEl.textContent =
+          state.weaponAmmo !== null
+            ? `Waffe: ${state.weaponName} · ${state.weaponAmmo}`
+            : `Waffe: ${state.weaponName}`;
+        this.weaponEl.classList.remove('hidden');
+      } else {
+        this.weaponEl.classList.add('hidden');
+      }
+      prev.weaponName = state.weaponName;
+      prev.weaponAmmo = state.weaponAmmo;
+    }
+
+    if (prev.zoneName !== state.zoneName) {
+      this.zoneEl.textContent = state.zoneName;
+      prev.zoneName = state.zoneName;
+    }
+
+    if (prev.promptText !== state.promptText) {
+      if (state.promptText) {
+        this.promptEl.textContent = state.promptText;
+        this.promptEl.classList.remove('hidden');
+      } else {
+        this.promptEl.classList.add('hidden');
+      }
+      prev.promptText = state.promptText;
+    }
+
+    if (
+      prev.kittSubtitle?.speaker !== state.kittSubtitle?.speaker ||
+      prev.kittSubtitle?.text !== state.kittSubtitle?.text
+    ) {
+      if (state.kittSubtitle) {
+        this.kittSpeakerEl.textContent = state.kittSubtitle.speaker;
+        this.kittTextEl.textContent = state.kittSubtitle.text;
+        this.kittSubtitleEl.classList.remove('hidden');
+      } else {
+        this.kittSubtitleEl.classList.add('hidden');
+      }
+      prev.kittSubtitle = state.kittSubtitle;
+    }
+
+    if (prev.inVehicle !== state.inVehicle) {
+      this.speedBoxEl.classList.toggle('hidden', !state.inVehicle);
+      prev.inVehicle = state.inVehicle;
+    }
+
+    if (state.inVehicle && prev.speedKmh !== state.speedKmh) {
+      this.speedValEl.textContent = String(state.speedKmh);
+      prev.speedKmh = state.speedKmh;
+    }
+
+    if (prev.wantedLevel !== state.wantedLevel || prev.wantedPhase !== state.wantedPhase) {
+      const active = state.wantedLevel > 0;
+      this.wantedPanelEl.classList.toggle('hidden', !active);
+      this.wantedPanelEl.classList.toggle('is-searching', active && state.wantedPhase === 'searching');
+      if (active) {
+        for (let i = 0; i < this.wantedStarEls.length; i++) {
+          this.wantedStarEls[i].classList.toggle('is-lit', i < state.wantedLevel);
+        }
+        this.wantedStatusEl.textContent =
+          state.wantedPhase === 'searching' ? 'SUCHE LÄUFT...' : 'PCPD FAHNDUNG';
+      }
+      prev.wantedLevel = state.wantedLevel;
+      prev.wantedPhase = state.wantedPhase;
+    }
+
+    if (
+      prev.policeBanner?.title !== state.policeBanner?.title ||
+      prev.policeBanner?.subtitle !== state.policeBanner?.subtitle ||
+      prev.policeBanner?.variant !== state.policeBanner?.variant
+    ) {
+      if (state.policeBanner) {
+        this.policeBannerTitleEl.textContent = state.policeBanner.title;
+        this.policeBannerSubEl.textContent = state.policeBanner.subtitle;
+        this.policeBannerEl.classList.toggle('is-wasted', state.policeBanner.variant === 'wasted');
+        this.policeBannerEl.classList.remove('hidden');
+      } else {
+        this.policeBannerEl.classList.add('hidden');
+      }
+      prev.policeBanner = state.policeBanner;
+    }
+
+    const order = state.bazookaOrder;
+    const orderKey = order
+      ? `${order.orderIndex}/${order.totalOrders}:${order.recipeName}:${order.currentLayers.join(',')}`
+      : '';
+    if (this.lastOrderTicketKey !== orderKey) {
+      this.lastOrderTicketKey = orderKey;
+      if (!order) {
+        this.orderTicketEl.classList.add('hidden');
+      } else {
+        this.orderProgressEl.textContent = `Auftrag ${order.orderIndex} / ${order.totalOrders}`;
+        this.orderNameEl.textContent = order.recipeName;
+        this.orderLayersEl.textContent = '';
+        for (let i = 0; i < order.targetLayers.length; i++) {
+          const targetId = order.targetLayers[i];
+          const chip = document.createElement('span');
+          chip.className = 'order-layer-chip';
+          const placedId = order.currentLayers[i];
+          if (placedId !== undefined) {
+            if (placedId === targetId) {
+              chip.classList.add('is-done');
+              chip.textContent = `✓ ${INGREDIENTS[targetId].shortLabel}`;
+            } else {
+              chip.classList.add('is-wrong');
+              chip.textContent = `✗ ${INGREDIENTS[targetId].shortLabel}`;
+            }
+          } else if (i === order.currentLayers.length) {
+            chip.classList.add('is-next');
+            chip.textContent = `${i + 1}. ${INGREDIENTS[targetId].shortLabel}`;
+          } else {
+            chip.textContent = `${i + 1}. ${INGREDIENTS[targetId].shortLabel}`;
+          }
+          this.orderLayersEl.appendChild(chip);
+        }
+        this.orderTicketEl.classList.remove('hidden');
+      }
+    }
+  }
+
+  public dispose(): void {
+    this.abortController.abort();
+    this.disarmResetConfirm();
+    this.profilesEl.innerHTML = '';
+  }
+}
