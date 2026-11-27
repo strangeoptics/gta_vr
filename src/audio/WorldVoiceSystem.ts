@@ -3,6 +3,9 @@ import {
   getAllWorldVoiceClipPaths,
   getWorldVoiceClipPath,
   WORLD_VOICE_LINES,
+  type CheckoutVoiceCategory,
+  type EnzoVoiceCategory,
+  type PayNSprayVoiceCategory,
   type PoliceVoiceCategory,
   type RadioVoiceCategory,
   type SpaceVoiceCategory,
@@ -47,6 +50,7 @@ export class WorldVoiceSystem {
   private activeSubtitle: VoiceSubtitle | null = null;
   private policeCooldown = 0;
   private spaceCooldown = 0;
+  private checkoutScanCooldown = 0;
   private radioTimer =
     RADIO_INITIAL_MIN_SEC + Math.random() * (RADIO_INITIAL_MAX_SEC - RADIO_INITIAL_MIN_SEC);
   private nextRadioIsAd = false;
@@ -155,6 +159,57 @@ export class WorldVoiceSystem {
   }
 
   /**
+   * Triggers a 24/7 Supermarket cashier voice line (scan greeting, payment thanks, insufficient cash).
+   */
+  public triggerCheckoutVoice(category: CheckoutVoiceCategory, muted = false): boolean {
+    if (muted) return false;
+    if (category === 'scan' && this.checkoutScanCooldown > 0) return false;
+
+    const pool = WORLD_VOICE_LINES.checkout[category];
+    const picked = this.pickLine(`checkout:${category}`, pool);
+    if (!picked) return false;
+
+    const clipPath = getWorldVoiceClipPath('checkout', category, picked.index);
+    const played = this.playClip(
+      clipPath,
+      '24/7 KIOSK · KASSIERER',
+      picked.text,
+      'npc',
+      0
+    );
+    if (played && category === 'scan') {
+      this.checkoutScanCooldown = 7.0;
+    }
+    return played;
+  }
+
+  /**
+   * Triggers Enzo's car-export fence commentary at Vice Cargo Port.
+   */
+  public triggerEnzoVoice(category: EnzoVoiceCategory, muted = false): boolean {
+    if (muted) return false;
+    const pool = WORLD_VOICE_LINES.enzo[category];
+    const picked = this.pickLine(`enzo:${category}`, pool);
+    if (!picked) return false;
+
+    const clipPath = getWorldVoiceClipPath('enzo', category, picked.index);
+    return this.playClip(clipPath, 'ENZO · AUTO-EXPORT', picked.text, 'npc', 0.12);
+  }
+
+  /**
+   * Triggers Pay 'n' Spray mechanic voice lines (entry, respray completion, rejections).
+   */
+  public triggerPayNSprayVoice(category: PayNSprayVoiceCategory, muted = false): boolean {
+    if (muted) return false;
+    const pool = WORLD_VOICE_LINES.paynspray[category];
+    const picked = this.pickLine(`paynspray:${category}`, pool);
+    if (!picked) return false;
+
+    const clipPath = getWorldVoiceClipPath('paynspray', category, picked.index);
+    return this.playClip(clipPath, "PAY 'N' SPRAY · MECHANIKER", picked.text, 'npc', 0.1);
+  }
+
+  /**
    * Triggers a Palm FM 86.4 DJ bumper or 80s commercial spot on demand.
    */
   public triggerRadioBreak(category?: RadioVoiceCategory, muted = false): boolean {
@@ -186,6 +241,9 @@ export class WorldVoiceSystem {
     }
     if (this.spaceCooldown > 0) {
       this.spaceCooldown = Math.max(0, this.spaceCooldown - dt);
+    }
+    if (this.checkoutScanCooldown > 0) {
+      this.checkoutScanCooldown = Math.max(0, this.checkoutScanCooldown - dt);
     }
     if (this.subtitleTimer > 0) {
       this.subtitleTimer = Math.max(0, this.subtitleTimer - dt);

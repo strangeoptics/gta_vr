@@ -18,12 +18,38 @@ export type SpaceVoiceCategory =
   | 'arrived_earth'
   | 'airlock_warn';
 
-export type VoicePackName = 'police' | 'radio' | 'space';
+export type CheckoutVoiceCategory = 'scan' | 'paid' | 'no_money';
+
+export type EnzoVoiceCategory =
+  | 'sold_good'
+  | 'sold_damaged'
+  | 'reject_unique'
+  | 'reject_bike'
+  | 'reject_police';
+
+export type PayNSprayVoiceCategory =
+  | 'start'
+  | 'done_wanted'
+  | 'done_clean'
+  | 'reject_police_car'
+  | 'reject_spotted'
+  | 'reject_money';
+
+export type VoicePackName =
+  | 'police'
+  | 'radio'
+  | 'space'
+  | 'checkout'
+  | 'enzo'
+  | 'paynspray';
 
 export interface VoicePackCatalog {
   readonly police: Readonly<Record<PoliceVoiceCategory, readonly string[]>>;
   readonly radio: Readonly<Record<RadioVoiceCategory, readonly string[]>>;
   readonly space: Readonly<Record<SpaceVoiceCategory, readonly string[]>>;
+  readonly checkout: Readonly<Record<CheckoutVoiceCategory, readonly string[]>>;
+  readonly enzo: Readonly<Record<EnzoVoiceCategory, readonly string[]>>;
+  readonly paynspray: Readonly<Record<PayNSprayVoiceCategory, readonly string[]>>;
 }
 
 // @voice-packs-start
@@ -90,6 +116,60 @@ export const WORLD_VOICE_LINES: VoicePackCatalog = {
     "airlock_warn": [
       "Warnung! Äußere Luftschleuse ohne Raumanzug nicht betreten. Lebensgefahr im Vakuum."
     ]
+  },
+  "checkout": {
+    "scan": [
+      "Hallo! Einmal eingescannt – kommt sonst noch was dazu?",
+      "Gute Wahl, ist heute frisch reingekommen. Einfach bar am Tresen zahlen."
+    ],
+    "paid": [
+      "Vielen Dank, passt genau! Schönen Abend noch am Ocean Drive!",
+      "Alles bezahlt, lass es dir schmecken! Bis zum nächsten Mal im vierundzwanzig-sieben."
+    ],
+    "no_money": [
+      "Tut mir leid, Chef – da reicht das Bargeld leider nicht ganz.",
+      "Sorry, ohne Bares kein Snack. Hier gibt's leider keinen Deckel."
+    ]
+  },
+  "enzo": {
+    "sold_good": [
+      "Bellissimo! Ein echtes Sahnestück – der geht heute Nacht noch auf den Frachter. Hier ist dein Geld.",
+      "Saubere Arbeit! Keine Kratzer, kein Ärger. Mit dir mache ich gern Geschäfte."
+    ],
+    "sold_damaged": [
+      "Mamma mia, was hast du mit der Karre angestellt? Na gut, ich nehm ihn – aber mit Abschlag.",
+      "Sieht aus wie nach einer Verfolgungsjagd. Egal, mein Schweißer richtet das schon."
+    ],
+    "reject_unique": [
+      "Bist du wahnsinnig? Die Kiste ist viel zu auffällig – damit hab ich in fünf Minuten das ganze PCPD am Hafen!"
+    ],
+    "reject_bike": [
+      "Ein Strandfahrrad? Ich verschiffe Sportwagen, keine Drahtesel!"
+    ],
+    "reject_police": [
+      "Zu heiß! Du hast die Cops noch im Nacken – schüttle sie erst ab und komm dann wieder!"
+    ]
+  },
+  "paynspray": {
+    "start": [
+      "Fahr rein, Kumpel! Einmal neuer Lack und die Kiste glänzt wie frisch aus dem Werk."
+    ],
+    "done_wanted": [
+      "Wie neu! Mit der Farbe erkennen dich die Cops garantiert nicht mehr wieder.",
+      "Frischer Lack, null Fahndung – und jetzt schön unauffällig rausfahren!"
+    ],
+    "done_clean": [
+      "Fertig! Alle Beulen raus, Lack sitzt perfekt. Gute Fahrt in Palm City!"
+    ],
+    "reject_police_car": [
+      "Vergiss es! Polizeiwagen fassen wir hier nicht an – such dir 'ne andere Karre."
+    ],
+    "reject_spotted": [
+      "Die Bullen haben dich gesehen! Fahr erst 'ne Runde um den Block, bis die Luft rein ist."
+    ],
+    "reject_money": [
+      "Ohne Kohle bleibt die Spritzpistole kalt, Kumpel. Komm wieder, wenn die Kasse stimmt."
+    ]
   }
 };
 // @voice-packs-end
@@ -104,7 +184,9 @@ export function getWorldVoiceClipPath(
 
 export function getAllWorldVoiceClipPaths(pack?: VoicePackName): string[] {
   const paths: string[] = [];
-  const packs: readonly VoicePackName[] = pack ? [pack] : ['police', 'radio', 'space'];
+  const packs: readonly VoicePackName[] = pack
+    ? [pack]
+    : ['police', 'radio', 'space', 'checkout', 'enzo', 'paynspray'];
   for (let p = 0; p < packs.length; p++) {
     const packName = packs[p];
     const categories = WORLD_VOICE_LINES[packName];

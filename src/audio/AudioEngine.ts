@@ -51,7 +51,7 @@ interface NoiseBurstSpec {
   };
 }
 
-export type VoiceAudioProfile = 'kitt' | 'police' | 'radio' | 'space';
+export type VoiceAudioProfile = 'kitt' | 'police' | 'radio' | 'space' | 'npc';
 
 export interface PlayVoiceClipOptions {
   readonly profile?: VoiceAudioProfile;
@@ -125,6 +125,7 @@ export class AudioEngine {
   private policeVoiceInput: AudioNode | null = null;
   private radioVoiceInput: AudioNode | null = null;
   private spaceVoiceInput: AudioNode | null = null;
+  private npcVoiceInput: AudioNode | null = null;
   private activeVoiceSource: AudioBufferSourceNode | null = null;
   private isVoicePlaying = false;
   private externalSpeechDucked = false;
@@ -833,6 +834,16 @@ export class AudioEngine {
     spaceLp.connect(spaceGain);
     spaceGain.connect(dest);
     this.spaceVoiceInput = spaceHp;
+
+    // Natural face-to-face NPC voice bus (Checkout cashier, Enzo, Pay 'n' Spray mechanic)
+    const npcHp = ctx.createBiquadFilter();
+    npcHp.type = 'highpass';
+    npcHp.frequency.value = 105;
+    const npcGain = ctx.createGain();
+    npcGain.gain.value = 0.96;
+    npcHp.connect(npcGain);
+    npcGain.connect(dest);
+    this.npcVoiceInput = npcHp;
   }
 
   public isVoiceBusy(): boolean {
@@ -915,7 +926,9 @@ export class AudioEngine {
           ? (this.radioVoiceInput ?? this.voiceInput)
           : profile === 'space'
             ? (this.spaceVoiceInput ?? this.voiceInput)
-            : this.voiceInput;
+            : profile === 'npc'
+              ? (this.npcVoiceInput ?? this.voiceInput)
+              : this.voiceInput;
 
     const delaySec = Math.max(0, options?.delaySec ?? 0);
     const startAt = this.ctx.currentTime + delaySec;

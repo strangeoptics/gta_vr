@@ -387,6 +387,7 @@ function bootstrap(): () => void {
       police,
       session,
       audio,
+      worldVoices,
       showToast,
       persistPlayer: () => {
         persistCurrentPlayer(false);
@@ -401,6 +402,7 @@ function bootstrap(): () => void {
     police,
     session,
     audio,
+    worldVoices,
     showToast,
     persistPlayer: () => {
       persistCurrentPlayer(false);
@@ -972,6 +974,7 @@ function bootstrap(): () => void {
     onScanProduct: (hand, record, totalDue) => {
       audio.playScannerBeep();
       vrHaptics.playScannerBeep(hand);
+      worldVoices.triggerCheckoutVoice('scan');
       showToast(`📟 Gescannt: ${record.prop.label} · Summe: $${totalDue} (Geldschein aus der Hüfte reichen)`);
     },
     onGrabCashBill: (hand, totalDue) => {
@@ -986,6 +989,7 @@ function bootstrap(): () => void {
         audio.playEmptyClick();
         vrHaptics.playButtonPress(hand, true);
         checkout.triggerScannerFlash(0xef4444);
+        worldVoices.triggerCheckoutVoice('no_money');
         showToast(`❌ Nicht genug Bargeld! Benötigt: $${totalDue} (Vorhanden: $${session.money})`);
         return false;
       }
@@ -993,6 +997,7 @@ function bootstrap(): () => void {
       const { paidTotal, itemCount } = checkout.completePayment();
       audio.playCashRegister();
       vrHaptics.playCashRegister();
+      worldVoices.triggerCheckoutVoice('paid');
       persistCurrentPlayer(false);
       showToast(
         `💵 $${paidTotal} bar bezahlt (${itemCount} Artikel) — guten Appetit! Zum Mund führen zum Essen/Trinken.`

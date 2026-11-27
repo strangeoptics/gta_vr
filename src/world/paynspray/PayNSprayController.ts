@@ -5,6 +5,7 @@ import type { VehicleSystem } from '../../vehicles/VehicleSystem';
 import type { WantedSystem } from '../../police/WantedSystem';
 import type { PoliceSystem } from '../../police/PoliceSystem';
 import type { AudioEngine } from '../../audio/AudioEngine';
+import type { WorldVoiceSystem } from '../../audio/WorldVoiceSystem';
 import { formatMoney } from '../../player/ShopCatalog';
 import type { PayNSprayConfig } from './PayNSprayConfig';
 import { PayNSprayService } from './PayNSprayService';
@@ -17,6 +18,7 @@ export interface PayNSprayControllerDeps {
   police: PoliceSystem;
   session: GameSession;
   audio: AudioEngine;
+  worldVoices?: WorldVoiceSystem;
   showToast: (msg: string) => void;
   persistPlayer: () => void;
   config?: Partial<PayNSprayConfig>;
@@ -38,6 +40,7 @@ export class PayNSprayController {
   private readonly police: PoliceSystem;
   private readonly session: GameSession;
   private readonly audio: AudioEngine;
+  private readonly worldVoices?: WorldVoiceSystem;
   private readonly showToast: (msg: string) => void;
   private readonly persistPlayer: () => void;
 
@@ -52,6 +55,7 @@ export class PayNSprayController {
     this.police = deps.police;
     this.session = deps.session;
     this.audio = deps.audio;
+    this.worldVoices = deps.worldVoices;
     this.showToast = deps.showToast;
     this.persistPlayer = deps.persistPlayer;
   }
@@ -154,12 +158,20 @@ export class PayNSprayController {
       const ev = events[i];
       if (ev.type === 'rejected') {
         this.audio.playEmptyClick();
+        if (ev.reason === 'police_vehicle_denied') {
+          this.worldVoices?.triggerPayNSprayVoice('reject_police_car');
+        } else if (ev.reason === 'police_spotted') {
+          this.worldVoices?.triggerPayNSprayVoice('reject_spotted');
+        } else if (ev.reason === 'insufficient_funds') {
+          this.worldVoices?.triggerPayNSprayVoice('reject_money');
+        }
         this.showToast(ev.message);
       } else if (ev.type === 'sequence_started') {
         this.prevClearedStars = 0;
         this.vehicles.setControlLocked(true);
         this.vehicles.setCameraOverride(this.garage.cameraPos, this.garage.cameraLookAt);
         this.audio.playUiClick();
+        this.worldVoices?.triggerPayNSprayVoice('start');
       } else if (ev.type === 'door_closing') {
         this.audio.playGarageDoor();
       } else if (ev.type === 'processing_started') {
@@ -184,10 +196,12 @@ export class PayNSprayController {
         this.vehicles.setCameraOverride(null, null);
         if (this.prevClearedStars > 0) {
           this.audio.playWantedCleared();
+          this.worldVoices?.triggerPayNSprayVoice('done_wanted');
           this.showToast(
             `🎨 Pay 'n' Spray: ${ev.paint.name} · 100% repariert · Fahndung gelöscht (-${formatMoney(ev.cost)})`
           );
         } else {
+          this.worldVoices?.triggerPayNSprayVoice('done_clean');
           this.showToast(
             `🎨 Pay 'n' Spray: ${ev.paint.name} · 100% repariert (-${formatMoney(ev.cost)})`
           );

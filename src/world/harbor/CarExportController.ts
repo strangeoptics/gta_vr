@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../../audio/AudioEngine';
+import type { WorldVoiceSystem } from '../../audio/WorldVoiceSystem';
 import type { GameSession } from '../../game/GameSession';
 import type { PlayerController } from '../../player/PlayerController';
 import { formatMoney } from '../../player/ShopCatalog';
@@ -20,6 +21,7 @@ export interface CarExportControllerDeps {
   readonly police: PoliceSystem;
   readonly session: GameSession;
   readonly audio: AudioEngine;
+  readonly worldVoices?: WorldVoiceSystem;
   readonly showToast: (msg: string) => void;
   readonly persistPlayer: () => void;
 }
@@ -132,6 +134,7 @@ export class CarExportController {
       if (this.rejectionCooldown <= 0) {
         this.rejectionCooldown = 1.6;
         audio.playEmptyClick();
+        this.deps.worldVoices?.triggerEnzoVoice(car.isBicycle ? 'reject_bike' : 'reject_unique');
         showToast(
           car.isBicycle
             ? '🚫 Enzo verschifft nur Kraftfahrzeuge, keine Strand-Cruiser!'
@@ -153,6 +156,7 @@ export class CarExportController {
         if (this.rejectionCooldown <= 0) {
           this.rejectionCooldown = 1.6;
           audio.playEmptyClick();
+          this.deps.worldVoices?.triggerEnzoVoice('reject_police');
           showToast('🚨 Zu heiß! Die Polizei sieht dich — schüttle die Verfolger erst ab.');
         }
         return true;
@@ -161,6 +165,7 @@ export class CarExportController {
 
     const payout = appraiseExportVehicle(car);
     const soldName = car.name;
+    const soldHealth = car.health;
 
     vehicles.sellActiveVehicle();
     const exitY = world.getGroundHeight(CAR_EXPORT_PLAYER_EXIT.x, CAR_EXPORT_PLAYER_EXIT.z);
@@ -175,6 +180,7 @@ export class CarExportController {
     const toast = session.sellExportedVehicle(soldName, payout);
     persistPlayer();
     audio.playCashRegister();
+    this.deps.worldVoices?.triggerEnzoVoice(soldHealth >= 75 ? 'sold_good' : 'sold_damaged');
     showToast(toast);
     return true;
   }

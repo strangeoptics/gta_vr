@@ -43,6 +43,42 @@ const PACK_CONFIG = {
       use_speaker_boost: true,
     },
   },
+  checkout: {
+    envVoiceVar: 'ELEVENLABS_VOICE_CHECKOUT',
+    preferredNames: ['liam', 'will', 'eric', 'jessica', 'matilda', 'chris'],
+    preferredGender: 'male',
+    fallbackVoiceId: 'TX3LPaxmHKxFdv7VOQHJ', // Liam
+    voiceSettings: {
+      stability: 0.58,
+      similarity_boost: 0.78,
+      style: 0.25,
+      use_speaker_boost: true,
+    },
+  },
+  enzo: {
+    envVoiceVar: 'ELEVENLABS_VOICE_ENZO',
+    preferredNames: ['george', 'callum', 'bill', 'adam', 'brian', 'roger'],
+    preferredGender: 'male',
+    fallbackVoiceId: 'JBFqnCBsd6RMkjVDRZzb', // George
+    voiceSettings: {
+      stability: 0.54,
+      similarity_boost: 0.8,
+      style: 0.34,
+      use_speaker_boost: true,
+    },
+  },
+  paynspray: {
+    envVoiceVar: 'ELEVENLABS_VOICE_PAYNSPRAY',
+    preferredNames: ['brian', 'chris', 'roger', 'bill', 'eric', 'daniel'],
+    preferredGender: 'male',
+    fallbackVoiceId: 'nPczCjzI2devNBz1zQrb', // Brian
+    voiceSettings: {
+      stability: 0.56,
+      similarity_boost: 0.78,
+      style: 0.28,
+      use_speaker_boost: true,
+    },
+  },
 };
 
 function loadLocalEnv() {
@@ -161,7 +197,9 @@ async function main() {
   const force = args.includes('--force');
   const packArg = args.find((a) => a.startsWith('--pack='))?.slice('--pack='.length);
   const selectedPacks =
-    packArg && packArg !== 'all' ? packArg.split(',').map((s) => s.trim()) : ['police', 'radio', 'space'];
+    packArg && packArg !== 'all'
+      ? packArg.split(',').map((s) => s.trim())
+      : ['police', 'radio', 'space', 'checkout', 'enzo', 'paynspray'];
 
   const env = loadLocalEnv();
   const apiKey = env.ELEVENLABS_API_KEY;
