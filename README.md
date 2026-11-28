@@ -37,7 +37,11 @@ Die gesamte 3D-Welt, Texturen, Shader, Musik und Soundeffekte entstehen **zu 100
 - **Polizeisystem (PCPD):** 1–5-Sterne-Fahndung mit Sichtlinien-KI, Streifenwagen, Straßensperren ab 3 Sternen, begehbarem **PCPD-Revier** (Lobby, Knast mit Kaution, 1. Stock **Asservatenkammer** zum Ausrauben) sowie Safe-Space-Schutz.
 - **Meta Quest 3 / WebXR VR:** 120-Hz-Bewegung, artikulierte 3D-Hände, physisches 3D-Cockpit-Lenkrad & Dashboard-Buttons, **5 Körper-Holster**, Zwei-Hand-Waffenstabilisierung & physisches Nachladen, Handgelenk-HUD, differenzierte Haptik sowie **9 Hands-On-Interaktionen** (Bazooka-Grill, Supermarkt-Barcode-Scanner, Villa-Tresor-Wählscheibe, Aufzugtaster, Piano, Fernglas, Haustiere, Essen/Trinken, Schwimmen & Zero-G-Abstoßen).
 - **Audio, TV & HUD:** Web-Audio-`HRTF`-3D-Sound, 80er-Synthwave, *PCN 86 News*-Fernsehsender mit deutscher Sprachausgabe, rotierende 2D-Minimap, 3 Speicherprofile (`localStorage`: *Rico Vega*, *Elena Cruz* [weiblich], *Alex Mercer*) und DevPanel (`Alt + D`).
-- **LAN-Multiplayer (Prototyp):** Zero-Dependency-WebSocket-Relay (`/ws-mp`) direkt im Vite-Dev-Server für bis zu **8 Spieler** im selben WLAN (Desktop & Quest 3) – mit 20-Hz-Synchronisation von Position, Animationen, vollständigem Avatar-Aussehen, Waffen & Raumanzug, 80s-Neon-Namensschildern, Epochen-Filter, Cyan/Magenta-Minimap-Markern und frei wählbaren Lobbys (`?room=...`).
+- **LAN-Multiplayer:** Zero-Dependency-WebSocket-Relay (`/ws-mp`) direkt im Vite-Dev-Server für bis zu **8 Spieler** im selben WLAN (Desktop & Meta Quest 3):
+  - **Flüssiger Snapshot-Interpolation-Buffer** (20 Hz, Live-Ping/Jitter-Anzeige im HUD, Backpressure-Schutz).
+  - **Synchronisierte Avatare & Aktionen:** Vollständiges Kleiderschrank-Aussehen, realistisches Waffen-Zielen (Arm/Hand/Lauf + 3D-Tracer & Sounds), Club-Tanzen, Raumanzug, **VR-Hand- & Kopf-Tracking-Sync** (Quest-3-Gesten live sichtbar am PC), 80s-Neon-Namensschilder & Cyan/Magenta-Minimap-Marker.
+  - **Fahrzeuge, Beifahrer-Sitz, KI-Verkehr & Schiffe:** Alle Autos, Fahrräder und 11 Boote/Yachten synchronisiert inkl. **Beifahrer-Sitz (`[F]` Mitfahren — Desktop & VR)** sowie Host-gesteuertem KI-Straßenverkehr.
+  - **Gemeinsame Welt & Chat:** Host-Synchronisation für Tageszeit & Wetter (Golden Hour, Nacht, Tropengewitter) sowie integrierter 80s-Neon-Live-Chat (**`[T]`**) und freie Lobbys (`?room=...`).
 
 ---
 
@@ -52,6 +56,7 @@ Die gesamte 3D-Welt, Texturen, Shader, Musik und Soundeffekte entstehen **zu 100
 | **Waffen / Schießen** | `1`–`6` / Mausrad · `LMB` | `X` / Körper-Holster (Grip) · Rechter Trigger |
 | **Greifen / Werfen** | Slot `1`: `LMB` / `RMB` | Linker & rechter Grip |
 | **Ansicht / Musik / Menü / Dev** | `V` · `M` · `ESC` · `Alt + D` | `Y` (Musik) · `L3`/`R3` · VR-Laserpointer-Menü |
+| **Multiplayer-Chat / Mitfahren** | `T` (Chat) · `F` (Beifahrer-Sitz) | `A` (Beifahrer-Sitz) · Live-Hand-/Kopf-Tracking |
 
 ---
 

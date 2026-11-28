@@ -54,7 +54,7 @@ import { CarExportController } from './world/harbor/CarExportController';
 import { PayNSprayController } from './world/paynspray/PayNSprayController';
 import { RemotePlayerManager } from './net/RemotePlayerManager';
 import { MultiplayerChat } from './net/MultiplayerChat';
-import type { NetPlayerState, NetVehicleState, NetVesselState } from './net/MultiplayerTypes';
+import type { NetPlayerState, NetVehicleState, NetVesselState, NetVrPose } from './net/MultiplayerTypes';
 
 function setupRendererAndPostFx(
   canvas: HTMLCanvasElement,
@@ -577,6 +577,17 @@ function bootstrap(): () => void {
     roll: 0,
     height: 3.0,
   };
+  const localNetVrPoseScratch: NetVrPose = {
+    headPitch: 0,
+    headYawOff: 0,
+    lx: -0.26,
+    ly: 1.05,
+    lz: 0.25,
+    rx: 0.26,
+    ry: 1.05,
+    rz: 0.25,
+  };
+  const vrNetForwardTmp = new THREE.Vector3();
   const localNetStateScratch: Omit<NetPlayerState, 'id'> = {
     name: session.getActiveProfile().name,
     x: player.position.x,
@@ -2088,6 +2099,30 @@ function bootstrap(): () => void {
     localNetStateScratch.vessel = vessels.getActiveVesselNetState(localNetVesselScratch)
       ? localNetVesselScratch
       : null;
+    if (inVr && !isPilotingAny && !vehicles.isPassenger()) {
+      vr.getHandTipWorldPosition('left', vrLeftHandPosTmp);
+      vr.getHandTipWorldPosition('right', vrRightHandPosTmp);
+      vr.getHeadWorldQuaternion(vrHeadWorldQuatTmp);
+      vrNetForwardTmp.set(0, 0, -1).applyQuaternion(vrHeadWorldQuatTmp);
+      const bodyYaw = localNetStateScratch.yaw;
+      const cosY = Math.cos(bodyYaw);
+      const sinY = Math.sin(bodyYaw);
+      const ldx = vrLeftHandPosTmp.x - focusPos.x;
+      const ldz = vrLeftHandPosTmp.z - focusPos.z;
+      const rdx = vrRightHandPosTmp.x - focusPos.x;
+      const rdz = vrRightHandPosTmp.z - focusPos.z;
+      localNetVrPoseScratch.headPitch = Math.asin(THREE.MathUtils.clamp(vrNetForwardTmp.y, -0.95, 0.95));
+      localNetVrPoseScratch.headYawOff = 0;
+      localNetVrPoseScratch.lx = ldx * cosY - ldz * sinY;
+      localNetVrPoseScratch.ly = vrLeftHandPosTmp.y - focusPos.y;
+      localNetVrPoseScratch.lz = ldx * sinY + ldz * cosY;
+      localNetVrPoseScratch.rx = rdx * cosY - rdz * sinY;
+      localNetVrPoseScratch.ry = vrRightHandPosTmp.y - focusPos.y;
+      localNetVrPoseScratch.rz = rdx * sinY + rdz * cosY;
+      localNetStateScratch.vrPose = localNetVrPoseScratch;
+    } else {
+      localNetStateScratch.vrPose = null;
+    }
     localNetStateScratch.spacesuit = player.hasSpacesuit();
     localNetStateScratch.outfitId = player.avatar.getOutfitId();
     localNetStateScratch.appearance = player.avatar.getAppearance();

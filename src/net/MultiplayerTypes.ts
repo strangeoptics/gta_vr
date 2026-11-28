@@ -41,6 +41,17 @@ export interface NetVehicleState {
   destroyed: boolean;
 }
 
+export interface NetVrPose {
+  headPitch: number;
+  headYawOff: number;
+  lx: number;
+  ly: number;
+  lz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+}
+
 export interface NetPlayerState {
   id: string;
   /** Monotonic sender timestamp in milliseconds (performance.now()) for snapshot interpolation. */
@@ -60,6 +71,7 @@ export interface NetPlayerState {
   inVehicle: boolean;
   vehicle?: NetVehicleState | null;
   vessel?: NetVesselState | null;
+  vrPose?: NetVrPose | null;
   spacesuit: boolean;
   outfitId: OutfitId;
   appearance?: CharacterAppearance;

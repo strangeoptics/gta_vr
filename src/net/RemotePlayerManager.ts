@@ -21,6 +21,7 @@ import type {
   NetTrafficCarTuple,
   NetVehicleState,
   NetVesselState,
+  NetVrPose,
 } from './MultiplayerTypes';
 
 const SEND_INTERVAL_SEC = 1 / 20; // 20 Hz (50 ms) sweet spot for ~80 ms snapshot interpolation
@@ -75,10 +76,13 @@ interface RemotePeerEntry {
   inVehicle: boolean;
   hasVehicle: boolean;
   hasVessel: boolean;
+  hasVrPose: boolean;
   readonly vehicleState: NetVehicleState;
   readonly predictedVehicle: NetVehicleState;
   readonly vesselState: NetVesselState;
   readonly predictedVessel: NetVesselState;
+  readonly vrPoseTarget: NetVrPose;
+  readonly vrPoseCurrent: NetVrPose;
   speed: number;
   currentX: number;
   currentY: number;
@@ -151,6 +155,16 @@ export class RemotePlayerManager {
     weatherMode: 'auto',
     rainIntensity: 0,
     stormIntensity: 0,
+  };
+  private readonly outgoingVrPoseScratch: NetVrPose = {
+    headPitch: 0,
+    headYawOff: 0,
+    lx: -0.26,
+    ly: 1.05,
+    lz: 0.25,
+    rx: 0.26,
+    ry: 1.05,
+    rz: 0.25,
   };
   private readonly outgoingVehicleScratch: NetVehicleState = {
     id: '',
@@ -416,6 +430,22 @@ export class RemotePlayerManager {
           out.vessel = null;
         }
 
+        if (localState.vrPose) {
+          const ovr = this.outgoingVrPoseScratch;
+          const svr = localState.vrPose;
+          ovr.headPitch = round3(svr.headPitch);
+          ovr.headYawOff = round3(svr.headYawOff);
+          ovr.lx = round3(svr.lx);
+          ovr.ly = round3(svr.ly);
+          ovr.lz = round3(svr.lz);
+          ovr.rx = round3(svr.rx);
+          ovr.ry = round3(svr.ry);
+          ovr.rz = round3(svr.rz);
+          out.vrPose = ovr;
+        } else {
+          out.vrPose = null;
+        }
+
         const appKey = localState.appearance
           ? this.appearanceSignature(localState.appearance)
           : '';
@@ -510,6 +540,22 @@ export class RemotePlayerManager {
         peer.avatar.root.position.set(peer.currentX, peer.currentY, peer.currentZ);
         peer.avatar.root.rotation.set(0, peer.currentYaw, 0);
         const turnRate = dt > 1e-4 ? wrapAngle(peer.currentYaw - prevYaw) / dt : 0;
+        if (peer.hasVrPose) {
+          const vrAlpha = 1 - Math.exp(-18 * dt);
+          const c = peer.vrPoseCurrent;
+          const tgt = peer.vrPoseTarget;
+          c.headPitch += (tgt.headPitch - c.headPitch) * vrAlpha;
+          c.headYawOff += (tgt.headYawOff - c.headYawOff) * vrAlpha;
+          c.lx += (tgt.lx - c.lx) * vrAlpha;
+          c.ly += (tgt.ly - c.ly) * vrAlpha;
+          c.lz += (tgt.lz - c.lz) * vrAlpha;
+          c.rx += (tgt.rx - c.rx) * vrAlpha;
+          c.ry += (tgt.ry - c.ry) * vrAlpha;
+          c.rz += (tgt.rz - c.rz) * vrAlpha;
+          peer.avatar.setVrHandTargets(true, c.headPitch, c.headYawOff, c.lx, c.ly, c.lz, c.rx, c.ry, c.rz);
+        } else {
+          peer.avatar.setVrHandTargets(false);
+        }
         peer.avatar.setAimAngles(peer.currentAimPitch, peer.currentAimYawOffset);
         peer.avatar.setDancing(peer.dancing, (nowMs * 0.0021) % 1, 0.72);
         peer.avatar.update(dt, peer.speed, peer.grounded, turnRate, peer.seated, peer.swimming);
@@ -825,10 +871,17 @@ export class RemotePlayerManager {
           inVehicle: state.inVehicle,
           hasVehicle: Boolean(state.vehicle),
           hasVessel: Boolean(state.vessel),
+          hasVrPose: Boolean(state.vrPose),
           vehicleState: initialVehicle,
           predictedVehicle: { ...initialVehicle },
           vesselState: initialVessel,
           predictedVessel: { ...initialVessel },
+          vrPoseTarget: state.vrPose
+            ? { ...state.vrPose }
+            : { headPitch: 0, headYawOff: 0, lx: -0.26, ly: 1.05, lz: 0.25, rx: 0.26, ry: 1.05, rz: 0.25 },
+          vrPoseCurrent: state.vrPose
+            ? { ...state.vrPose }
+            : { headPitch: 0, headYawOff: 0, lx: -0.26, ly: 1.05, lz: 0.25, rx: 0.26, ry: 1.05, rz: 0.25 },
           speed: state.vehicle ? state.vehicle.speed : state.speed,
           currentX: initX,
           currentY: initY,
@@ -959,6 +1012,20 @@ export class RemotePlayerManager {
     peer.dancing = Boolean(state.dancing);
     peer.inVehicle = state.inVehicle;
     peer.era = state.era;
+    if (state.vrPose) {
+      peer.hasVrPose = true;
+      const dst = peer.vrPoseTarget;
+      dst.headPitch = state.vrPose.headPitch;
+      dst.headYawOff = state.vrPose.headYawOff;
+      dst.lx = state.vrPose.lx;
+      dst.ly = state.vrPose.ly;
+      dst.lz = state.vrPose.lz;
+      dst.rx = state.vrPose.rx;
+      dst.ry = state.vrPose.ry;
+      dst.rz = state.vrPose.rz;
+    } else {
+      peer.hasVrPose = false;
+    }
 
     if (resolvedAppearance && appearanceKey && peer.appearanceKey !== appearanceKey) {
       peer.outfitId = state.outfitId;

@@ -46,6 +46,15 @@ export class PlayerAvatar {
   private danceHype = 0;
   private aimPitch = 0;
   private aimYawOffset = 0;
+  private vrPoseActive = false;
+  private vrHeadPitch = 0;
+  private vrHeadYawOff = 0;
+  private vrLx = -0.26;
+  private vrLy = 1.05;
+  private vrLz = 0.25;
+  private vrRx = 0.26;
+  private vrRy = 1.05;
+  private vrRz = 0.25;
 
   constructor(initialOutfit: OutfitId = 'ocean-classic', initialWeapon: WeaponId = 'none') {
     this.root = new THREE.Group();
@@ -129,6 +138,30 @@ export class PlayerAvatar {
 
   public getAimYawOffset(): number {
     return this.aimYawOffset;
+  }
+
+  /** Drives head & both arms directly from a remote VR player's headset & controller offsets (in avatar local space). */
+  public setVrHandTargets(
+    active: boolean,
+    headPitch = 0,
+    headYawOff = 0,
+    lx = -0.26,
+    ly = 1.05,
+    lz = 0.25,
+    rx = 0.26,
+    ry = 1.05,
+    rz = 0.25
+  ): void {
+    this.vrPoseActive = active;
+    if (!active) return;
+    this.vrHeadPitch = THREE.MathUtils.clamp(headPitch, -1.0, 1.0);
+    this.vrHeadYawOff = THREE.MathUtils.clamp(headYawOff, -1.3, 1.3);
+    this.vrLx = lx;
+    this.vrLy = ly;
+    this.vrLz = lz;
+    this.vrRx = rx;
+    this.vrRy = ry;
+    this.vrRz = rz;
   }
 
   /** Triggers a brief recoil or melee swing animation on the right arm. */
@@ -811,6 +844,50 @@ export class PlayerAvatar {
       const burpPitch = this.fireBurpTimer > 0 ? -Math.sin((this.fireBurpTimer / 1.1) * Math.PI) * 0.24 : 0;
       head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, breathe * 0.018 + burpPitch, k);
       blazerTail.rotation.x = THREE.MathUtils.lerp(blazerTail.rotation.x, 0.01 + breathe * 0.012, k);
+    }
+
+    // Override head & both arms when driven by live WebXR / Meta Quest 3 tracking
+    if (this.vrPoseActive && !seated && !swimming) {
+      const vrBlend = Math.min(1, dt * 18);
+      head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, -this.vrHeadPitch, vrBlend);
+      head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, this.vrHeadYawOff, vrBlend);
+
+      const solveVrArm = (
+        arm: THREE.Group,
+        forearm: THREE.Group,
+        shoulderX: number,
+        tx: number,
+        ty: number,
+        tz: number
+      ): void => {
+        const dx = tx - shoulderX;
+        const dy = ty - 1.42; // shoulder height in avatar space
+        const dz = tz;
+        const horiz = Math.hypot(dx, dz);
+        const dist = Math.hypot(dx, dy, dz);
+        // Pitch arm from hanging (-Y) toward (dy, horiz)
+        const targetPitchX = -Math.atan2(horiz, -dy);
+        const targetYawY = horiz > 0.04 ? Math.atan2(dx, Math.max(0.05, dz)) : 0;
+        // Bend elbow naturally when hand is closer than full ~0.62 m reach
+        const reachRatio = THREE.MathUtils.clamp(dist / 0.62, 0.28, 1.0);
+        const elbowBend = -(1 - reachRatio) * 1.65;
+        arm.rotation.x = THREE.MathUtils.lerp(arm.rotation.x, targetPitchX - elbowBend * 0.45, vrBlend);
+        arm.rotation.y = THREE.MathUtils.lerp(arm.rotation.y, THREE.MathUtils.clamp(targetYawY, -0.95, 0.95), vrBlend);
+        arm.rotation.z = THREE.MathUtils.lerp(
+          arm.rotation.z,
+          THREE.MathUtils.clamp(dx * 0.85, -0.75, 0.75),
+          vrBlend
+        );
+        forearm.rotation.x = THREE.MathUtils.lerp(forearm.rotation.x, elbowBend, vrBlend);
+      };
+
+      solveVrArm(leftArm, leftForearm, -0.22, this.vrLx, this.vrLy, this.vrLz);
+      solveVrArm(rightArm, rightForearm, 0.22, this.vrRx, this.vrRy, this.vrRz);
+      if (this.weaponAnchor && this.weaponId !== 'none' && this.weaponId !== 'bat') {
+        const chainPitchX = torso.rotation.x + rightArm.rotation.x + rightForearm.rotation.x;
+        this.weaponAnchor.rotation.x = -chainPitchX - this.vrHeadPitch;
+      }
+      return;
     }
 
     // Override upper body, head & arms into realistic weapon-aiming pose when holding a firearm
