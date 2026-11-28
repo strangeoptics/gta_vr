@@ -35,13 +35,22 @@ export type PayNSprayVoiceCategory =
   | 'reject_spotted'
   | 'reject_money';
 
+export type ZombieNewsVoiceCategory =
+  | 'phase1'
+  | 'phase2'
+  | 'phase3'
+  | 'phase4'
+  | 'defense_start'
+  | 'defense_clear';
+
 export type VoicePackName =
   | 'police'
   | 'radio'
   | 'space'
   | 'checkout'
   | 'enzo'
-  | 'paynspray';
+  | 'paynspray'
+  | 'zombie_news';
 
 export interface VoicePackCatalog {
   readonly police: Readonly<Record<PoliceVoiceCategory, readonly string[]>>;
@@ -50,6 +59,7 @@ export interface VoicePackCatalog {
   readonly checkout: Readonly<Record<CheckoutVoiceCategory, readonly string[]>>;
   readonly enzo: Readonly<Record<EnzoVoiceCategory, readonly string[]>>;
   readonly paynspray: Readonly<Record<PayNSprayVoiceCategory, readonly string[]>>;
+  readonly zombie_news: Readonly<Record<ZombieNewsVoiceCategory, readonly string[]>>;
 }
 
 // @voice-packs-start
@@ -170,6 +180,26 @@ export const WORLD_VOICE_LINES: VoicePackCatalog = {
     "reject_money": [
       "Ohne Kohle bleibt die Spritzpistole kalt, Kumpel. Komm wieder, wenn die Kasse stimmt."
     ]
+  },
+  "zombie_news": {
+    "phase1": [
+      "Hier ist P C N sechsundachtzig mit einer aktuellen Eilmeldung. Aus dem Bereich Ocean Drive erreichen uns erste beunruhigende Berichte über stark desorientierte, aggressive Personen. Krankenwagen sind bereits unterwegs – bitte meiden Sie vorerst abgelegene Gassen."
+    ],
+    "phase2": [
+      "Achtung, wir unterbrechen das Programm! Hier ist eine dringende Sondersendung von P C N sechsundachtzig! Die Vorfälle breiten sich rasant über ganz Palm City aus! Rettungskräfte melden extrem schnelle Angreifer, die sofort auf Schüsse und Motorenlärm reagieren – bleiben Sie leise und suchen Sie Schutz!"
+    ],
+    "phase3": [
+      "Quarantäne-Alarm für ganz Palm City! Das ist keine Übung! Alle Brücken sind abgeriegelt, die Notrufleitungen brechen zusammen! Augenzeugen berichten von riesigen, kaum zu stoppenden Kolossen und Infizierten, die ätzende Säure spucken! Verbarrikadieren Sie sich sofort an den Notfall-Stützpunkten!"
+    ],
+    "phase4": [
+      "Ausnahmezustand! Hört mich noch jemand?! Hier spricht P C N sechsundachtzig auf Notstrom – das Studio wird geräumt! Überall sind Horden, und diese schrillen Kreischer locken sie alle an! Haltet zusammen, verteidigt eure Stellung und überlebt diese Nacht!"
+    ],
+    "defense_start": [
+      "Notfall-Funkspruch empfangen! Überlebende haben ein Leuchtfeuer gezündet und verteidigen ihre Stellung gegen die anrückenden Wellen! Alle bewaffneten Kräfte in der Nähe: Sofort unterstützen und die Barrikaden halten!"
+    ],
+    "defense_clear": [
+      "Unglaublich – wir bekommen gerade die Bestätigung über Funk! Die Verteidiger haben sämtliche Wellen zurückgeschlagen und das Gebiet gesichert! Palm City gibt nicht auf!"
+    ]
   }
 };
 // @voice-packs-end
@@ -186,7 +216,7 @@ export function getAllWorldVoiceClipPaths(pack?: VoicePackName): string[] {
   const paths: string[] = [];
   const packs: readonly VoicePackName[] = pack
     ? [pack]
-    : ['police', 'radio', 'space', 'checkout', 'enzo', 'paynspray'];
+    : ['police', 'radio', 'space', 'checkout', 'enzo', 'paynspray', 'zombie_news'];
   for (let p = 0; p < packs.length; p++) {
     const packName = packs[p];
     const categories = WORLD_VOICE_LINES[packName];

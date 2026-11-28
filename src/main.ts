@@ -237,7 +237,14 @@ function bootstrap(): () => void {
           3: 'zombie_phase_3',
           4: 'zombie_phase_4',
         } as const;
+        const voiceMap = {
+          1: 'phase1',
+          2: 'phase2',
+          3: 'phase3',
+          4: 'phase4',
+        } as const;
         carRadio.recordDeed({ kind: deedMap[phase] });
+        worldVoices.triggerZombieNews(voiceMap[phase]);
         if (phase === 3) {
           world.setWeatherMode?.('rain');
         } else if (phase === 4) {
@@ -295,6 +302,7 @@ function bootstrap(): () => void {
       showToast(message);
       if (message.includes('SIEG')) {
         carRadio.recordDeed({ kind: 'zombie_defense_clear', detail: 'Palm City' });
+        worldVoices.triggerZombieNews('defense_clear');
       }
       persistCurrentPlayer(false);
     },
@@ -466,6 +474,7 @@ function bootstrap(): () => void {
       const hasPeers = remotePlayers.getStatusSnapshot().remoteCount > 0;
       zombieMode.startDefense(siteId, hasPeers);
       carRadio.recordDeed({ kind: 'zombie_defense_start', detail: DEFENSE_SITES[siteId].name });
+      worldVoices.triggerZombieNews('defense_start');
       remotePlayers.sendLocalEvent('zombie_defense_start', { defenseSiteId: siteId });
     },
     onStopZombieDefense: () => {

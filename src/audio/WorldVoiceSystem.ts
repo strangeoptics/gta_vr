@@ -9,6 +9,7 @@ import {
   type PoliceVoiceCategory,
   type RadioVoiceCategory,
   type SpaceVoiceCategory,
+  type ZombieNewsVoiceCategory,
 } from './voiceLines';
 
 export interface VoiceSubtitle {
@@ -208,6 +209,29 @@ export class WorldVoiceSystem {
 
     const clipPath = getWorldVoiceClipPath('paynspray', category, picked.index);
     return this.playClip(clipPath, "PAY 'N' SPRAY · MECHANIKER", picked.text, 'npc', 0.1);
+  }
+
+  /**
+   * Triggers a pre-generated ElevenLabs PCN-86 Zombie Emergency Radio Broadcast
+   * with escalating urgency across Phases 1–4 and Co-op Defense events.
+   */
+  public triggerZombieNews(category: ZombieNewsVoiceCategory, muted = false): boolean {
+    if (muted) return false;
+    const pool = WORLD_VOICE_LINES.zombie_news[category];
+    const picked = this.pickLine(`zombie_news:${category}`, pool);
+    if (!picked) return false;
+
+    const speakerMap: Readonly<Record<ZombieNewsVoiceCategory, string>> = {
+      phase1: 'PCN-86 · EILMELDUNG',
+      phase2: 'PCN-86 · SONDERSENDUNG',
+      phase3: 'PCN-86 · QUARANTÄNE-ALARM',
+      phase4: 'PCN-86 · AUSNAHMEZUSTAND',
+      defense_start: 'PCN-86 · NOTFALL-FUNK',
+      defense_clear: 'PCN-86 · NOTFALL-FUNK',
+    };
+
+    const clipPath = getWorldVoiceClipPath('zombie_news', category, picked.index);
+    return this.playClip(clipPath, speakerMap[category], picked.text, 'radio', 0.25);
   }
 
   /**

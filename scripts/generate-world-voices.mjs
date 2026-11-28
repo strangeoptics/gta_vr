@@ -79,6 +79,27 @@ const PACK_CONFIG = {
       use_speaker_boost: true,
     },
   },
+  zombie_news: {
+    envVoiceVar: 'ELEVENLABS_VOICE_ZOMBIE_NEWS',
+    preferredNames: ['daniel', 'adam', 'bill', 'chris', 'eric', 'brian'],
+    preferredGender: 'male',
+    fallbackVoiceId: 'onwK4e9ZLuTAKqWW03F9', // Daniel — authoritative news anchor that scales into dramatic urgency
+    voiceSettings: {
+      stability: 0.6,
+      similarity_boost: 0.8,
+      style: 0.35,
+      use_speaker_boost: true,
+    },
+    // Escalating vocal urgency per outbreak phase (lower stability + higher style + faster pace)
+    categoryVoiceSettings: {
+      phase1: { stability: 0.74, similarity_boost: 0.8, style: 0.14, speed: 1.0, use_speaker_boost: true },
+      phase2: { stability: 0.5, similarity_boost: 0.8, style: 0.45, speed: 1.06, use_speaker_boost: true },
+      phase3: { stability: 0.34, similarity_boost: 0.82, style: 0.72, speed: 1.12, use_speaker_boost: true },
+      phase4: { stability: 0.22, similarity_boost: 0.84, style: 0.9, speed: 1.17, use_speaker_boost: true },
+      defense_start: { stability: 0.36, similarity_boost: 0.82, style: 0.68, speed: 1.1, use_speaker_boost: true },
+      defense_clear: { stability: 0.46, similarity_boost: 0.8, style: 0.56, speed: 1.04, use_speaker_boost: true },
+    },
+  },
 };
 
 function loadLocalEnv() {
@@ -199,7 +220,7 @@ async function main() {
   const selectedPacks =
     packArg && packArg !== 'all'
       ? packArg.split(',').map((s) => s.trim())
-      : ['police', 'radio', 'space', 'checkout', 'enzo', 'paynspray'];
+      : ['police', 'radio', 'space', 'checkout', 'enzo', 'paynspray', 'zombie_news'];
 
   const env = loadLocalEnv();
   const apiKey = env.ELEVENLABS_API_KEY;
@@ -242,8 +263,9 @@ async function main() {
 
         const text = lines[idx];
         totalChars += text.length;
+        const effectiveSettings = cfg.categoryVoiceSettings?.[category] ?? cfg.voiceSettings;
         process.stdout.write(`  Generiere ${packName}/${clipId}.mp3 (${text.length} Zeichen) ... `);
-        const mp3Buffer = await synthesizeClip(apiKey, voice.id, text, cfg.voiceSettings);
+        const mp3Buffer = await synthesizeClip(apiKey, voice.id, text, effectiveSettings);
         writeFileSync(outFile, mp3Buffer);
         generatedCount++;
         totalBytes += mp3Buffer.byteLength;
