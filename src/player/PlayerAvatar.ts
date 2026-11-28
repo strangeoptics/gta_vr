@@ -55,6 +55,8 @@ export class PlayerAvatar {
   private vrRx = 0.26;
   private vrRy = 1.05;
   private vrRz = 0.25;
+  private activeEmote: 'none' | 'wave' | 'dance' | 'cheer' = 'none';
+  private emoteTimer = 0;
 
   constructor(initialOutfit: OutfitId = 'ocean-classic', initialWeapon: WeaponId = 'none') {
     this.root = new THREE.Group();
@@ -162,6 +164,12 @@ export class PlayerAvatar {
     this.vrRx = rx;
     this.vrRy = ry;
     this.vrRz = rz;
+  }
+
+  /** Plays a short 3D social gesture ('wave', 'dance', 'cheer') on the avatar. */
+  public triggerEmote(kind: 'wave' | 'dance' | 'cheer'): void {
+    this.activeEmote = kind;
+    this.emoteTimer = kind === 'dance' ? 4.5 : 2.8;
   }
 
   /** Triggers a brief recoil or melee swing animation on the right arm. */
@@ -503,6 +511,12 @@ export class PlayerAvatar {
     this.landingCompression = Math.max(0, this.landingCompression - dt * 5.5);
     this.attackPulse = Math.max(0, this.attackPulse - dt * 5.8);
     this.fireBurpTimer = Math.max(0, this.fireBurpTimer - dt);
+    if (this.emoteTimer > 0) {
+      this.emoteTimer = Math.max(0, this.emoteTimer - dt);
+      if (this.emoteTimer <= 0) {
+        this.activeEmote = 'none';
+      }
+    }
 
     this.smoothedTurnRate = THREE.MathUtils.lerp(
       this.smoothedTurnRate,
@@ -532,11 +546,13 @@ export class PlayerAvatar {
     const landSquash = this.landingCompression * 0.085;
     const blend = Math.min(1, dt * 11);
 
-    if (this.dancing && !seated && !swimming && horizontalSpeed < 1.2) {
+    if ((this.dancing || this.activeEmote === 'dance') && !seated && !swimming && horizontalSpeed < 1.2) {
       const k = Math.min(1, dt * 14);
-      const ang = this.danceBeatPhase * Math.PI * 2;
+      const beat = this.dancing ? this.danceBeatPhase : (this.idleTime * 2.1) % 1;
+      const hype = this.dancing ? this.danceHype : 0.78;
+      const ang = beat * Math.PI * 2;
       const halfAng = this.idleTime * 3.2;
-      const energy = 1 + this.danceHype * 0.45;
+      const energy = 1 + hype * 0.45;
       const bounce = Math.abs(Math.sin(ang)) * 0.065 * energy;
 
       pelvis.position.y = THREE.MathUtils.lerp(pelvis.position.y, 0.91 - bounce, k);
@@ -953,6 +969,27 @@ export class PlayerAvatar {
         0,
         Math.min(1, dt * 12)
       );
+    }
+
+    // Override arms & head for social quick-emotes (/winken, /jubeln)
+    if (this.activeEmote === 'wave' && !seated && !swimming) {
+      const emBlend = Math.min(1, dt * 14);
+      const waveOsc = Math.sin(this.idleTime * 10.5);
+      rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, -2.55, emBlend);
+      rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, -0.45 + waveOsc * 0.28, emBlend);
+      rightForearm.rotation.x = THREE.MathUtils.lerp(rightForearm.rotation.x, -0.35 + waveOsc * 0.18, emBlend);
+      head.rotation.z = THREE.MathUtils.lerp(head.rotation.z, 0.1 * waveOsc, emBlend);
+    } else if (this.activeEmote === 'cheer' && !seated && !swimming) {
+      const emBlend = Math.min(1, dt * 14);
+      const pump = Math.abs(Math.sin(this.idleTime * 8.0));
+      pelvis.position.y = THREE.MathUtils.lerp(pelvis.position.y, 0.91 + pump * 0.06, emBlend);
+      leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, -2.75 - pump * 0.18, emBlend);
+      leftArm.rotation.z = THREE.MathUtils.lerp(leftArm.rotation.z, 0.38, emBlend);
+      leftForearm.rotation.x = THREE.MathUtils.lerp(leftForearm.rotation.x, -0.22, emBlend);
+      rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, -2.75 - pump * 0.18, emBlend);
+      rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, -0.38, emBlend);
+      rightForearm.rotation.x = THREE.MathUtils.lerp(rightForearm.rotation.x, -0.22, emBlend);
+      head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, -0.18, emBlend);
     }
 
     // Override both arms into a natural two-handed carrying pose when holding a prop unarmed

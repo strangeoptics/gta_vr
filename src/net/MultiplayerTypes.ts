@@ -37,6 +37,9 @@ export interface NetVehicleState {
   bikeLean: number;
   isBicycle: boolean;
   height?: number;
+  radioIdx?: number;
+  paintPrimaryHex?: number;
+  paintSecondaryHex?: number;
   health: number;
   destroyed: boolean;
 }
@@ -82,7 +85,19 @@ export interface NetPlayerState {
 /** Compact AI traffic car tuple broadcast by the room host: [id, x, z, yaw, speed, steerAngle]. */
 export type NetTrafficCarTuple = [string, number, number, number, number, number];
 
-export type NetPlayerEventKind = 'attack' | 'fire_burp' | 'bike_bell' | 'kitt_boost';
+export type NetEmoteKind = 'wave' | 'dance' | 'cheer';
+
+export type NetPlayerEventKind =
+  | 'attack'
+  | 'fire_burp'
+  | 'bike_bell'
+  | 'kitt_boost'
+  | 'delorean_jump'
+  | 'club_dj'
+  | 'emote'
+  | 'pay'
+  | 'race_start'
+  | 'race_finish';
 
 export interface NetPlayerEventData {
   weaponId?: WeaponId;
@@ -92,6 +107,12 @@ export interface NetPlayerEventData {
   ex?: number;
   ey?: number;
   ez?: number;
+  targetEra?: TimeEra;
+  djStyleIndex?: number;
+  emoteKind?: NetEmoteKind;
+  amount?: number;
+  targetPeerId?: string;
+  raceTimeSec?: number;
 }
 
 export interface NetChatMessage {

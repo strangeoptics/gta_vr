@@ -54,6 +54,7 @@ import { CarExportController } from './world/harbor/CarExportController';
 import { PayNSprayController } from './world/paynspray/PayNSprayController';
 import { RemotePlayerManager } from './net/RemotePlayerManager';
 import { MultiplayerChat } from './net/MultiplayerChat';
+import { StreetRaceController } from './net/StreetRaceController';
 import type { NetPlayerState, NetVehicleState, NetVesselState, NetVrPose } from './net/MultiplayerTypes';
 
 function setupRendererAndPostFx(
@@ -481,11 +482,13 @@ function bootstrap(): () => void {
       }
     },
     onKittTurboBoostHaptics: () => {
+      remotePlayers.sendLocalEvent('kitt_boost');
       if (vrRef?.isPresenting()) {
         vrHaptics.playKittTurboBoost();
       }
     },
     onDeloreanTimeJumpHaptics: () => {
+      remotePlayers.sendLocalEvent('delorean_jump', { targetEra: world.getEra() });
       if (vrRef?.isPresenting()) {
         vrHaptics.playDeloreanTimeJump();
       }
@@ -504,8 +507,120 @@ function bootstrap(): () => void {
   const mpChat = new MultiplayerChat({
     onSend: (text) => {
       const senderName = session.getActiveProfile().name;
-      mpChat.appendMessage(senderName, text, true);
-      remotePlayers.sendChat(senderName, text);
+      const trimmed = text.trim();
+      if (trimmed.startsWith('/')) {
+        const parts = trimmed.slice(1).split(/\s+/);
+        const cmd = (parts[0] ?? '').toLowerCase();
+        if (cmd === 'winken' || cmd === 'wave') {
+          player.avatar.triggerEmote('wave');
+          remotePlayers.sendLocalEvent('emote', { emoteKind: 'wave' });
+          mpChat.appendMessage('✨ Emote', `${senderName} winkt!`, true);
+          audio.playUiClick();
+          return;
+        }
+        if (cmd === 'tanzen' || cmd === 'dance') {
+          player.avatar.triggerEmote('dance');
+          remotePlayers.sendLocalEvent('emote', { emoteKind: 'dance' });
+          mpChat.appendMessage('🕺 Emote', `${senderName} tanzt!`, true);
+          audio.playUiClick();
+          return;
+        }
+        if (cmd === 'jubeln' || cmd === 'cheer') {
+          player.avatar.triggerEmote('cheer');
+          remotePlayers.sendLocalEvent('emote', { emoteKind: 'cheer' });
+          mpChat.appendMessage('🙌 Emote', `${senderName} jubelt!`, true);
+          audio.playUiClick();
+          return;
+        }
+        if (cmd === 'tp') {
+          const targetQuery = parts.slice(1).join(' ');
+          const target = remotePlayers.findPeer(targetQuery);
+          if (!target) {
+            mpChat.appendMessage('🌐 System', 'Kein passender Mitspieler gefunden.', false);
+            audio.playEmptyClick();
+            return;
+          }
+          if (vehicles.isDriving()) {
+            vehicles.exitVehicle(world);
+            player.setActive(true);
+          } else if (vehicles.isPassenger()) {
+            vehicles.exitPassenger(world);
+            player.setActive(true);
+          } else if (vessels.isPiloting()) {
+            vessels.exitVessel();
+            player.setActive(true);
+          }
+          if (world.getEra() !== target.era) {
+            world.setEra(target.era);
+            vehicles.setEra(target.era);
+            vessels.setEra(target.era);
+          }
+          const tpX = target.x + Math.cos(target.yaw) * 2.0;
+          const tpZ = target.z - Math.sin(target.yaw) * 2.0;
+          const tpY =
+            target.era === 'orbit' ? target.y : world.getGroundHeight(tpX, tpZ, target.y);
+          player.teleport(tpX, tpY, tpZ, target.yaw + Math.PI);
+          audio.playUiClick();
+          showToast(`✨ Zu ${target.name} teleportiert!`);
+          mpChat.appendMessage('🌐 System', `Zu ${target.name} teleportiert.`, true);
+          return;
+        }
+        if (cmd === 'pay' || cmd === 'geld') {
+          const amount = Math.floor(Number(parts[1]));
+          const targetQuery = parts.slice(2).join(' ');
+          if (!Number.isFinite(amount) || amount <= 0) {
+            mpChat.appendMessage('🌐 System', 'Verwendung: /pay <Betrag> [Name]', false);
+            audio.playEmptyClick();
+            return;
+          }
+          if (session.money < amount) {
+            mpChat.appendMessage('🌐 System', `Nicht genug Geld ($${session.money} verfügbar).`, false);
+            audio.playEmptyClick();
+            return;
+          }
+          const target = remotePlayers.findPeer(targetQuery);
+          if (!target) {
+            mpChat.appendMessage('🌐 System', 'Kein Mitspieler zum Überweisen verbunden.', false);
+            audio.playEmptyClick();
+            return;
+          }
+          session.money -= amount;
+          persistCurrentPlayer(false);
+          remotePlayers.sendLocalEvent('pay', { amount, targetPeerId: target.id });
+          audio.playCashRegister();
+          showToast(`💵 Du hast ${target.name} $${amount} geschenkt!`);
+          mpChat.appendMessage('💵 Transfer', `Du hast ${target.name} $${amount} geschenkt.`, true);
+          return;
+        }
+        if (cmd === 'race' || cmd === 'rennen') {
+          if ((parts[1] ?? '').toLowerCase() === 'stop') {
+            streetRace.stopRace();
+            mpChat.appendMessage('🏁 Rennen', 'Straßenrennen abgebrochen.', true);
+            audio.playUiClick();
+            return;
+          }
+          streetRace.startRace(world);
+          remotePlayers.sendLocalEvent('race_start');
+          mpChat.appendMessage(
+            '🏁 Rennen',
+            `${senderName} startet das Ocean-Drive-Straßenrennen (8 Checkpoints → Cliffside Coast)!`,
+            true
+          );
+          showToast('🏁 Ocean-Drive-Straßenrennen startet — mach dich bereit!');
+          audio.playUiClick();
+          return;
+        }
+        if (cmd === 'help' || cmd === 'hilfe') {
+          mpChat.appendMessage(
+            '🌐 Befehle',
+            '/race · /race stop · /winken · /tanzen · /jubeln · /tp [Name] · /pay <Betrag> [Name]',
+            false
+          );
+          return;
+        }
+      }
+      mpChat.appendMessage(senderName, trimmed, true);
+      remotePlayers.sendChat(senderName, trimmed);
       audio.playUiClick();
     },
     onOpenChange: (open) => {
@@ -518,6 +633,40 @@ function bootstrap(): () => void {
       } else if (!menus.isPaused() && !vrRef?.isPresenting() && document.pointerLockElement !== canvas) {
         canvas.requestPointerLock();
       }
+    },
+  });
+
+  let lastSyncedClubStyleIdx = world.nightclub?.getStyleIndex() ?? 0;
+
+  const streetRace = new StreetRaceController(scene, {
+    onCountdownTick: (step) => {
+      audio.playUiClick();
+      showToast(`🏁 RENNEN IN ${step}…`);
+    },
+    onRaceGo: () => {
+      audio.playCashRegister();
+      showToast('🚦 GO! Folge den Neon-Checkpoints: Ocean Drive → Sunset Blvd → Cliffside Coast!');
+    },
+    onCheckpointHit: (index, total, elapsedSec, label) => {
+      audio.playUiClick();
+      showToast(`🏁 Checkpoint ${index}/${total} (${label}) · ${elapsedSec.toFixed(1)}s`);
+    },
+    onLocalFinish: (elapsedSec, placement) => {
+      const myName = session.getActiveProfile().name;
+      const prize = placement === 1 ? 250 : 100;
+      session.money += prize;
+      persistCurrentPlayer(false);
+      audio.playCashRegister();
+      remotePlayers.sendLocalEvent('race_finish', {
+        raceTimeSec: Math.round(elapsedSec * 100) / 100,
+      });
+      const medal = placement === 1 ? '🏆 1. Platz' : `🥈 ${placement}. Platz`;
+      showToast(`${medal}! Ziel erreicht in ${elapsedSec.toFixed(2)}s (+$${prize})!`);
+      mpChat.appendMessage(
+        '🏁 Ziel',
+        `${medal}: ${myName} schafft das Ocean-Drive-Rennen in ${elapsedSec.toFixed(2)}s (+$${prize})!`,
+        true
+      );
     },
   });
 
@@ -537,7 +686,7 @@ function bootstrap(): () => void {
       mpChat.appendMessage(msg.name, msg.text, false);
       audio.playUiClick();
     },
-    onPeerAction: (_peerName, kind, data) => {
+    onPeerAction: (peerName, kind, data) => {
       if (kind === 'attack' && data?.weaponId) {
         audio.playWeaponFire(data.weaponId);
       } else if (kind === 'bike_bell') {
@@ -546,6 +695,60 @@ function bootstrap(): () => void {
         audio.playKittTurboBoost();
       } else if (kind === 'fire_burp') {
         audio.playFireBurp();
+      } else if (kind === 'club_dj' && typeof data?.djStyleIndex === 'number') {
+        lastSyncedClubStyleIdx = data.djStyleIndex;
+        world.nightclub?.setStyleIndex(data.djStyleIndex);
+      } else if (kind === 'emote' && data?.emoteKind) {
+        const label =
+          data.emoteKind === 'wave'
+            ? 'winkt!'
+            : data.emoteKind === 'dance'
+              ? 'tanzt!'
+              : 'jubelt!';
+        mpChat.appendMessage('✨ Emote', `${peerName} ${label}`, false);
+      } else if (
+        kind === 'pay' &&
+        typeof data?.amount === 'number' &&
+        data.amount > 0 &&
+        data.targetPeerId === remotePlayers.getSelfId()
+      ) {
+        const gift = Math.floor(data.amount);
+        session.money += gift;
+        persistCurrentPlayer(false);
+        audio.playCashRegister();
+        showToast(`💵 ${peerName} hat dir $${gift} geschenkt!`);
+        mpChat.appendMessage('💵 Transfer', `${peerName} hat dir $${gift} geschenkt!`, false);
+      } else if (kind === 'race_start') {
+        streetRace.startRace(world);
+        mpChat.appendMessage(
+          '🏁 Rennen',
+          `${peerName} hat das Ocean-Drive-Straßenrennen gestartet!`,
+          false
+        );
+        showToast(`🏁 ${peerName} startet das Ocean-Drive-Straßenrennen!`);
+      } else if (kind === 'race_finish' && typeof data?.raceTimeSec === 'number') {
+        const place = streetRace.recordRemoteFinish();
+        const medal = place === 1 ? '🏆 Sieger' : `🥈 ${place}. Platz`;
+        mpChat.appendMessage(
+          '🏁 Ziel',
+          `${medal}: ${peerName} im Ziel nach ${data.raceTimeSec.toFixed(2)}s!`,
+          false
+        );
+        showToast(`🏁 ${peerName} ist im Ziel (${place}. Platz · ${data.raceTimeSec.toFixed(2)}s)!`);
+      } else if (kind === 'delorean_jump' && data?.targetEra) {
+        const pCar = vehicles.getPassengerVehicle();
+        if (pCar && pCar.isDelorean && world.getEra() !== data.targetEra) {
+          world.setEra(data.targetEra);
+          vehicles.setEra(data.targetEra);
+          vessels.setEra(data.targetEra);
+          audio.playDeloreanTimeJump();
+          menus.triggerTimeJumpFlash();
+          showToast(
+            data.targetEra === 'cretaceous'
+              ? `⚡ Gemeinsamer Zeitsprung mit ${peerName}! Willkommen in der Kreidezeit!`
+              : `⚡ Gemeinsamer Rücksprung mit ${peerName} nach Palm City '86!`
+          );
+        }
       }
     },
   });
@@ -651,10 +854,11 @@ function bootstrap(): () => void {
 
   const triggerWeaponFire = (): void => {
     const inVr = vr.isPresenting();
+    const isPassengerDriveBy = vehicles.isPassenger();
     const inVehicleOrVessel = vehicles.isDriving() || vessels.isPiloting();
     const isVrDriveBy =
       inVr &&
-      inVehicleOrVessel &&
+      (inVehicleOrVessel || isPassengerDriveBy) &&
       !vehicles.getActiveVehicle()?.isBicycle &&
       !(vrCockpitRef?.isRightHandGrabbingWheel() ?? false);
     if (
@@ -668,7 +872,7 @@ function bootstrap(): () => void {
     }
     const wId = player.avatar.getWeaponId();
     if (wId === 'none') {
-      if (!inVr) {
+      if (!inVr && !isPassengerDriveBy) {
         if (vrGrab.isDesktopHolding()) {
           vrGrab.throwDesktop(camera, player.body.vx, player.body.vz);
           player.avatar.triggerAttack();
@@ -680,7 +884,7 @@ function bootstrap(): () => void {
       return;
     }
     const wDef = getWeaponById(wId);
-    if (isVrDriveBy && wDef.isMelee) {
+    if ((isVrDriveBy || isPassengerDriveBy) && wDef.isMelee) {
       return;
     }
 
@@ -717,6 +921,18 @@ function bootstrap(): () => void {
         origin: vrAimOriginTmp,
         dir: vrAimDirTmp,
       });
+    } else if (isPassengerDriveBy) {
+      const pCar = vehicles.getPassengerVehicle();
+      if (pCar) {
+        muzzlePosTmp.set(
+          pCar.x + Math.cos(pCar.yaw) * 0.95,
+          pCar.y + 1.18,
+          pCar.z - Math.sin(pCar.yaw) * 0.95
+        );
+      } else {
+        camera.getWorldPosition(muzzlePosTmp);
+      }
+      result = weaponCombat.tryFire(wId, session.ammo, muzzlePosTmp, camera, world);
     } else {
       player.avatar.getMuzzleWorldPosition(muzzlePosTmp);
       result = weaponCombat.tryFire(wId, session.ammo, muzzlePosTmp, camera, world);
@@ -1690,8 +1906,15 @@ function bootstrap(): () => void {
           const pCar = vehicles.getPassengerVehicle();
           if (pCar) {
             focusPos.set(pCar.x, pCar.y, pCar.z);
+            const driverRadio = vehicles.getRemoteRadioIndex(pCar.id);
+            if (driverRadio !== null) {
+              carRadio.setStationIndex(driverRadio);
+            }
           } else {
             focusPos.copy(player.position);
+          }
+          if (inputController.isFireHeld && weaponCombat.canFire()) {
+            triggerWeaponFire();
           }
         } else {
           activeVehicleObstacles.length = 0;
@@ -2076,6 +2299,13 @@ function bootstrap(): () => void {
     localNetStateScratch.swimming = player.isSwimming();
     localNetStateScratch.dancing = Boolean(world.nightclub?.isDancing());
     localNetStateScratch.inVehicle = isPilotingAny || vehicles.isPassenger();
+    if (world.nightclub) {
+      const clubStyleNow = world.nightclub.getStyleIndex();
+      if (clubStyleNow !== lastSyncedClubStyleIdx) {
+        lastSyncedClubStyleIdx = clubStyleNow;
+        remotePlayers.sendLocalEvent('club_dj', { djStyleIndex: clubStyleNow });
+      }
+    }
     if (activeCar) {
       localNetVehicleScratch.id = activeCar.id;
       localNetVehicleScratch.x = activeCar.x;
@@ -2090,6 +2320,9 @@ function bootstrap(): () => void {
       localNetVehicleScratch.bikeLean = activeCar.bikeLean;
       localNetVehicleScratch.isBicycle = activeCar.isBicycle;
       localNetVehicleScratch.height = activeCar.height;
+      localNetVehicleScratch.radioIdx = activeCar.isBicycle ? undefined : carRadio.getStationIndex();
+      localNetVehicleScratch.paintPrimaryHex = activeCar.lastPaintPrimaryHex;
+      localNetVehicleScratch.paintSecondaryHex = activeCar.lastPaintSecondaryHex;
       localNetVehicleScratch.health = activeCar.health;
       localNetVehicleScratch.destroyed = activeCar.destroyed;
       localNetStateScratch.vehicle = localNetVehicleScratch;
@@ -2129,6 +2362,7 @@ function bootstrap(): () => void {
     localNetStateScratch.weaponId = equippedWeaponId;
     localNetStateScratch.era = currentEra;
     remotePlayers.update(dt, currentEra, localNetStateScratch);
+    streetRace.update(dt, elapsed, focusPos, world);
     remotePlayers.sendTrafficIfHost(dt, () => vehicles.getTrafficSnapshot());
     remotePlayers.sendAtmosphereIfHost(dt, atmoSnapshot ?? null);
     const mpStatus = remotePlayers.getStatusSnapshot();
@@ -2223,7 +2457,9 @@ function bootstrap(): () => void {
           currentEra,
           currentEra === 'cretaceous' ? (world.getDinoMinimapMarkers?.() ?? []) : [],
           vessels.getMinimapMarkers(),
-          currentEra === '1986' ? (world.parkingGarage?.getMissionMinimapTarget() ?? null) : null,
+          currentEra === '1986'
+            ? (streetRace.getMinimapTarget() ?? world.parkingGarage?.getMissionMinimapTarget() ?? null)
+            : null,
           remotePlayers.getMinimapMarkers()
         );
         if (inVr) {
@@ -2388,6 +2624,7 @@ function bootstrap(): () => void {
     kittAi.dispose();
     worldVoices.dispose();
     remotePlayers.dispose();
+    streetRace.dispose();
     mpChat.dispose();
   };
 }

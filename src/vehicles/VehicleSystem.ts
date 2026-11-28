@@ -119,6 +119,7 @@ export interface VehicleInstance {
   turboBoostFlashTimer: number;
   highSpeedPursuitTimer: number;
   lastPaintPrimaryHex?: number;
+  lastPaintSecondaryHex?: number;
   spawnX: number;
   spawnY: number;
   spawnZ: number;
@@ -630,6 +631,11 @@ export class VehicleSystem {
     return this.remoteDriverNames.get(vehicleId) ?? null;
   }
 
+  public getRemoteRadioIndex(vehicleId: string): number | null {
+    const idx = this.remoteRadioIndices.get(vehicleId);
+    return idx !== undefined ? idx : null;
+  }
+
   public isControlLocked(): boolean {
     return this.controlLocked;
   }
@@ -673,6 +679,7 @@ export class VehicleSystem {
       v.car.secondaryPaintMat.needsUpdate = true;
     }
     v.lastPaintPrimaryHex = primaryHex;
+    v.lastPaintSecondaryHex = secondaryHex;
   }
 
   /**
@@ -1166,6 +1173,7 @@ export class VehicleSystem {
   private readonly activeMinimapMarkers: MinimapVehicleMarker[] = [];
   private readonly remoteControlledIds = new Set<string>();
   private readonly remoteDriverNames = new Map<string, string>();
+  private readonly remoteRadioIndices = new Map<string, number>();
   private readonly vehicleById = new Map<string, VehicleInstance>();
   private passengerVehicle: VehicleInstance | null = null;
   private remoteTrafficMode = false;
@@ -1246,6 +1254,7 @@ export class VehicleSystem {
   public syncRemoteVehicles(remoteVehicles: readonly NetVehicleState[]): void {
     this.remoteControlledIds.clear();
     this.remoteDriverNames.clear();
+    this.remoteRadioIndices.clear();
     if (remoteVehicles.length === 0) return;
 
     if (this.vehicleById.size !== this.vehicles.length) {
@@ -1265,6 +1274,9 @@ export class VehicleSystem {
       this.remoteControlledIds.add(v.id);
       if (rv.driverName) {
         this.remoteDriverNames.set(v.id, rv.driverName);
+      }
+      if (typeof rv.radioIdx === 'number' && Number.isFinite(rv.radioIdx)) {
+        this.remoteRadioIndices.set(v.id, rv.radioIdx);
       }
       if (v.ai) {
         this.traffic.releaseLocksFor(v.id);
@@ -1288,6 +1300,25 @@ export class VehicleSystem {
       v.bikeLean = rv.bikeLean;
       v.health = rv.health;
       v.destroyed = rv.destroyed;
+
+      if (
+        typeof rv.paintPrimaryHex === 'number' &&
+        rv.paintPrimaryHex !== v.lastPaintPrimaryHex &&
+        v.car.primaryPaintMat
+      ) {
+        v.car.primaryPaintMat.color.setHex(rv.paintPrimaryHex);
+        v.car.primaryPaintMat.needsUpdate = true;
+        v.lastPaintPrimaryHex = rv.paintPrimaryHex;
+      }
+      if (
+        typeof rv.paintSecondaryHex === 'number' &&
+        rv.paintSecondaryHex !== v.lastPaintSecondaryHex &&
+        v.car.secondaryPaintMat
+      ) {
+        v.car.secondaryPaintMat.color.setHex(rv.paintSecondaryHex);
+        v.car.secondaryPaintMat.needsUpdate = true;
+        v.lastPaintSecondaryHex = rv.paintSecondaryHex;
+      }
 
       if (!v.destroyed) {
         v.car.headlightMat.emissiveIntensity = Math.max(v.baseHeadlightIntensity, 2.1);

@@ -351,6 +351,48 @@ export class RemotePlayerManager {
     }
   }
 
+  public getSelfId(): string | null {
+    return this.client.getSelfId();
+  }
+
+  /** Finds a connected remote peer by optional partial name (or returns the first peer if omitted). */
+  public findPeer(nameQuery?: string): {
+    id: string;
+    name: string;
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    era: TimeEra;
+  } | null {
+    const query = nameQuery?.trim().toLowerCase() ?? '';
+    let fallback: RemotePeerEntry | null = null;
+    for (const peer of this.peers.values()) {
+      if (!fallback) fallback = peer;
+      if (query.length === 0 || peer.name.toLowerCase().includes(query)) {
+        return {
+          id: peer.id,
+          name: peer.name,
+          x: peer.currentX,
+          y: peer.currentY,
+          z: peer.currentZ,
+          yaw: peer.currentYaw,
+          era: peer.era,
+        };
+      }
+    }
+    if (!fallback || query.length > 0) return null;
+    return {
+      id: fallback.id,
+      name: fallback.name,
+      x: fallback.currentX,
+      y: fallback.currentY,
+      z: fallback.currentZ,
+      yaw: fallback.currentYaw,
+      era: fallback.era,
+    };
+  }
+
   public sendLocalEvent(kind: NetPlayerEventKind, data?: NetPlayerEventData): void {
     this.client.sendEvent(kind, data);
   }
@@ -406,6 +448,9 @@ export class RemotePlayerManager {
           ov.bikeLean = round3(sv.bikeLean);
           ov.isBicycle = sv.isBicycle;
           ov.height = sv.height !== undefined ? round3(sv.height) : 1.5;
+          ov.radioIdx = sv.radioIdx;
+          ov.paintPrimaryHex = sv.paintPrimaryHex;
+          ov.paintSecondaryHex = sv.paintSecondaryHex;
           ov.health = Math.round(sv.health);
           ov.destroyed = sv.destroyed;
           out.vehicle = ov;
@@ -506,6 +551,9 @@ export class RemotePlayerManager {
         pv.bikeLean = peer.currentLean;
         pv.isBicycle = sv.isBicycle;
         pv.height = sv.height;
+        pv.radioIdx = sv.radioIdx;
+        pv.paintPrimaryHex = sv.paintPrimaryHex;
+        pv.paintSecondaryHex = sv.paintSecondaryHex;
         pv.health = sv.health;
         pv.destroyed = sv.destroyed;
         this.remoteVehicleList.push(pv);
@@ -936,6 +984,11 @@ export class RemotePlayerManager {
       dst.bikeLean = src.bikeLean;
       dst.isBicycle = src.isBicycle;
       dst.height = typeof src.height === 'number' && Number.isFinite(src.height) ? src.height : 1.5;
+      dst.radioIdx = typeof src.radioIdx === 'number' ? src.radioIdx : undefined;
+      dst.paintPrimaryHex =
+        typeof src.paintPrimaryHex === 'number' ? src.paintPrimaryHex : undefined;
+      dst.paintSecondaryHex =
+        typeof src.paintSecondaryHex === 'number' ? src.paintSecondaryHex : undefined;
       dst.health = src.health;
       dst.destroyed = src.destroyed;
       if (switchedVehicle) peer.snapCount = 0;
@@ -1101,6 +1154,8 @@ export class RemotePlayerManager {
       }
     } else if (kind === 'fire_burp') {
       peer.avatar.triggerFireBurp();
+    } else if (kind === 'emote' && data?.emoteKind) {
+      peer.avatar.triggerEmote(data.emoteKind);
     }
     this.hooks.onPeerAction?.(peer.name, kind, data);
   }

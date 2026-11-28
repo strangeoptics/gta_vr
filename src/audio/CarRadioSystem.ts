@@ -147,6 +147,24 @@ export class CarRadioSystem {
     return RADIO_STATIONS[this.stationIndex];
   }
 
+  public getStationIndex(): number {
+    return this.stationIndex;
+  }
+
+  public setStationIndex(index: number): void {
+    const normalized = ((Math.floor(index) % RADIO_STATIONS.length) + RADIO_STATIONS.length) % RADIO_STATIONS.length;
+    if (normalized === this.stationIndex) return;
+    this.stationIndex = normalized;
+    const station = RADIO_STATIONS[this.stationIndex];
+    if (station.id !== 'talk') {
+      this.stopTalkSpeech();
+    } else {
+      this.talkCooldown = Math.min(this.talkCooldown, 1.1);
+    }
+    this.audio.setRadioChannel(station.id);
+    this.audio.playRadioTuneClick();
+  }
+
   public isTalkRadioActive(): boolean {
     return RADIO_STATIONS[this.stationIndex].id === 'talk';
   }

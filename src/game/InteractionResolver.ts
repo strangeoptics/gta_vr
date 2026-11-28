@@ -320,8 +320,8 @@ export class InteractionResolver {
       if (pv) {
         const driver = vehicles.getRemoteDriverName(pv.id);
         return driver
-          ? `[F] Aussteigen — Beifahrer bei ${driver} (${pv.name})`
-          : `[F] Aussteigen — Beifahrer (${pv.name})`;
+          ? `[F] Aussteigen · [LMB] Drive-By — Beifahrer bei ${driver} (${pv.name})`
+          : `[F] Aussteigen · [LMB] Drive-By — Beifahrer (${pv.name})`;
       }
       return '[F] Aussteigen';
     }

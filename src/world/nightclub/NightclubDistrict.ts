@@ -70,6 +70,8 @@ export interface NightclubHandle {
   isDancing(): boolean;
   getDanceState(): NightclubDanceState;
   setDanceSpaceInput(spaceDown: boolean): void;
+  getStyleIndex(): number;
+  setStyleIndex(index: number): void;
   onWeaponFired(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number, playerPos: THREE.Vector3): void;
   isInsideClub(pos: THREE.Vector3): boolean;
   shouldShowInterior(pos: THREE.Vector3): boolean;
@@ -267,6 +269,17 @@ export function buildNightclubDistrict(ctx: NightclubDistrictContext): Nightclub
 
     setDanceSpaceInput(spaceDown: boolean): void {
       danceSpaceDown = spaceDown;
+    },
+
+    getStyleIndex(): number {
+      return styleIndex;
+    },
+
+    setStyleIndex(index: number): void {
+      const normalized =
+        ((Math.floor(index) % CLUB_STYLE_ORDER.length) + CLUB_STYLE_ORDER.length) %
+        CLUB_STYLE_ORDER.length;
+      styleIndex = normalized;
     },
 
     getAudioHint(playerPos: THREE.Vector3): ClubAudioHint {
