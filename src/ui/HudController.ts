@@ -66,10 +66,21 @@ export class HudController {
   private readonly fishingProgressFillEl: HTMLElement;
   private readonly fishingTensionFillEl: HTMLElement;
   private readonly fishingHintEl: HTMLElement;
+  private readonly zombieHudEl: HTMLElement;
+  private readonly zombiePhaseEl: HTMLElement;
+  private readonly zombieKillsEl: HTMLElement;
+  private readonly zombieCountEl: HTMLElement;
+  private readonly zombieNoiseEl: HTMLElement;
+  private readonly zombieDefenseBoxEl: HTMLElement;
+  private readonly zombieDefSiteEl: HTMLElement;
+  private readonly zombieDefWaveEl: HTMLElement;
+  private readonly zombieCoreFillEl: HTMLElement;
+  private readonly zombieDefSubEl: HTMLElement;
 
   private lastState: Partial<HudState> = {};
   private lastOrderTicketKey = '';
   private lastFishingKey = '';
+  private lastZombieKey = '';
   private lastWakeBlackout = -1;
   private resetConfirmArmed = false;
   private resetConfirmTimer: number | null = null;
@@ -124,6 +135,16 @@ export class HudController {
     this.fishingProgressFillEl = this.getEl('hud-fishing-progress-fill');
     this.fishingTensionFillEl = this.getEl('hud-fishing-tension-fill');
     this.fishingHintEl = this.getEl('hud-fishing-hint');
+    this.zombieHudEl = this.getEl('hud-zombie');
+    this.zombiePhaseEl = this.getEl('hud-zombie-phase');
+    this.zombieKillsEl = this.getEl('hud-zombie-kills');
+    this.zombieCountEl = this.getEl('hud-zombie-count');
+    this.zombieNoiseEl = this.getEl('hud-zombie-noise');
+    this.zombieDefenseBoxEl = this.getEl('hud-zombie-defense');
+    this.zombieDefSiteEl = this.getEl('hud-zombie-def-site');
+    this.zombieDefWaveEl = this.getEl('hud-zombie-def-wave');
+    this.zombieCoreFillEl = this.getEl('hud-zombie-core-fill');
+    this.zombieDefSubEl = this.getEl('hud-zombie-def-sub');
 
     const { signal } = this.abortController;
 
@@ -612,6 +633,39 @@ export class HudController {
           this.fishingProgressFillEl.style.width = `${Math.round(fish.reelProgress * 100)}%`;
           this.fishingTensionFillEl.style.width = `${Math.round(fish.lineTension * 100)}%`;
           this.fishingTensionFillEl.classList.toggle('is-danger', fish.lineTension > 0.72);
+        }
+      }
+    }
+
+    const zm = state.zombie ?? null;
+    const zombieKey = zm
+      ? `${zm.phase}:${zm.activeZombies}:${zm.kills}:${zm.noiseLabel}:${zm.defenseActive ? 1 : 0}:${zm.defenseSiteName}:${zm.defenseWave}:${zm.defenseRemaining}:${zm.defensePrepSec}:${zm.coreHpPct}:${zm.downedTimerSec}`
+      : '';
+    if (this.lastZombieKey !== zombieKey) {
+      this.lastZombieKey = zombieKey;
+      if (!zm || !zm.enabled) {
+        this.zombieHudEl.classList.add('hidden');
+      } else {
+        this.zombieHudEl.classList.remove('hidden');
+        this.zombiePhaseEl.textContent = `☣ ${zm.phaseTitle}`;
+        this.zombieKillsEl.textContent = `☠ ${zm.kills}`;
+        this.zombieCountEl.textContent =
+          zm.downedTimerSec > 0
+            ? `🩸 Am Boden (${zm.downedTimerSec}s)`
+            : `Infizierte: ${zm.activeZombies}`;
+        this.zombieNoiseEl.textContent = `🔊 ${zm.noiseLabel}`;
+        this.zombieNoiseEl.classList.toggle('is-audible', zm.noiseLabel === 'HÖRBAR');
+        this.zombieNoiseEl.classList.toggle('is-loud', zm.noiseLabel === 'LAUT');
+
+        this.zombieDefenseBoxEl.classList.toggle('hidden', !zm.defenseActive);
+        if (zm.defenseActive) {
+          this.zombieDefSiteEl.textContent = `🛡️ ${zm.defenseSiteName}`;
+          this.zombieDefWaveEl.textContent = `Welle ${zm.defenseWave}/${zm.defenseMaxWaves}`;
+          this.zombieCoreFillEl.style.width = `${zm.coreHpPct}%`;
+          this.zombieDefSubEl.textContent =
+            zm.defensePrepSec > 0
+              ? `Vorbereitung: ${zm.defensePrepSec}s · Generator ${zm.coreHpPct}%`
+              : `Übrig: ${zm.defenseRemaining} · Generator ${zm.coreHpPct}%`;
         }
       }
     }

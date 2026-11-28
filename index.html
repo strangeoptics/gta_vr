@@ -106,6 +106,27 @@
           <div id="hud-fishing-hint" class="fishing-hud-hint"></div>
         </div>
 
+        <div id="hud-zombie" class="zombie-hud hidden" aria-live="polite">
+          <div class="zombie-hud-header">
+            <span id="hud-zombie-phase" class="zombie-hud-phase">☣ PHASE 1 · ERSTE VORFÄLLE</span>
+            <span id="hud-zombie-kills" class="zombie-hud-kills">☠ 0</span>
+          </div>
+          <div class="zombie-hud-meta">
+            <span id="hud-zombie-count">Aktiv: 0</span>
+            <span id="hud-zombie-noise" class="zombie-noise-pill">🔊 LEISE</span>
+          </div>
+          <div id="hud-zombie-defense" class="zombie-defense-box hidden">
+            <div class="zombie-defense-top">
+              <span id="hud-zombie-def-site">Hotel Hedera</span>
+              <span id="hud-zombie-def-wave">Welle 1/5</span>
+            </div>
+            <div class="zombie-core-track">
+              <div id="hud-zombie-core-fill" class="zombie-core-fill"></div>
+            </div>
+            <div id="hud-zombie-def-sub" class="zombie-defense-sub">Generator: 100%</div>
+          </div>
+        </div>
+
         <div id="hud-police-banner" class="police-banner hidden" aria-live="assertive">
           <div id="hud-police-banner-title" class="police-banner-title">VERHAFTET</div>
           <div id="hud-police-banner-sub" class="police-banner-sub"></div>
@@ -300,6 +321,40 @@
             style="width: 100%; margin-top: 6px;"
           >
             ⚡ Blitz &amp; Donner auslösen
+          </button>
+        </div>
+
+        <div class="dev-section">
+          <div class="dev-section-label">☣ Zombie-Ausbruch &amp; Koop-Überleben</div>
+          <label class="dev-toggle-row" for="dev-toggle-zombie">
+            <span>Zombie-Modus aktivieren</span>
+            <input id="dev-toggle-zombie" class="dev-checkbox" type="checkbox" />
+          </label>
+          <div class="dev-readout" style="margin-bottom: 6px;">
+            <div class="dev-readout-line">
+              <span class="dev-readout-key">Ausbruch</span>
+              <span id="dev-panel-zombie" class="dev-readout-val">Inaktiv</span>
+            </div>
+          </div>
+          <div class="dev-money-presets" style="margin-bottom: 6px;">
+            <button id="dev-zombie-phase-auto" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Auto</button>
+            <button id="dev-zombie-phase-1" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Ph 1</button>
+            <button id="dev-zombie-phase-2" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Ph 2</button>
+            <button id="dev-zombie-phase-3" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Ph 3</button>
+            <button id="dev-zombie-phase-4" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Ph 4</button>
+          </div>
+          <div class="dev-money-presets" style="margin-bottom: 6px;">
+            <button id="dev-zombie-def-hedera" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Hedera</button>
+            <button id="dev-zombie-def-bazooka" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Bazooka</button>
+            <button id="dev-zombie-def-parking" class="dev-btn dev-btn-secondary dev-preset-btn" type="button">Parkhaus</button>
+          </div>
+          <button
+            id="dev-zombie-def-stop"
+            class="dev-btn dev-btn-secondary"
+            type="button"
+            style="width: 100%;"
+          >
+            🛡️ Koop-Verteidigung beenden
           </button>
         </div>
 

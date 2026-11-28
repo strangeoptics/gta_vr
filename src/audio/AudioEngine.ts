@@ -3479,4 +3479,158 @@ export class AudioEngine {
       filter: { type: 'highpass', freq: 1800, q: 1.0 },
     });
   }
+
+  /**
+   * Distant atmospheric emergency siren (ambulance Hi-Lo or distant police wail)
+   * filtered through a lowpass for realistic city-block reverberation.
+   */
+  public playDistantEmergencySiren(kind: 'ambulance' | 'wail', distanceNorm = 0.65): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const gainScale = Math.max(0.035, (1 - Math.min(0.9, distanceNorm)) * 0.14);
+    const cutoff = 720 + (1 - distanceNorm) * 950;
+
+    if (kind === 'ambulance') {
+      // Classic alternating two-tone rescue horn (Hi-Lo)
+      const tones = [660, 495, 660, 495, 660, 495];
+      for (let i = 0; i < tones.length; i++) {
+        this.playTone({
+          type: 'sawtooth',
+          freq: tones[i],
+          startTime: now + i * 0.42,
+          attack: 0.04,
+          peakGain: gainScale,
+          holdUntil: 0.34,
+          holdGain: gainScale * 0.9,
+          duration: 0.41,
+          filter: { type: 'lowpass', freq: cutoff, q: 1.1 },
+        });
+      }
+    } else {
+      // Long distant rising/falling wail
+      this.playTone({
+        type: 'triangle',
+        freq: 520,
+        endFreq: 960,
+        endFreqAt: 1.35,
+        startTime: now,
+        attack: 0.18,
+        peakGain: gainScale * 1.05,
+        duration: 1.45,
+        filter: { type: 'lowpass', freq: cutoff, q: 0.9 },
+      });
+      this.playTone({
+        type: 'triangle',
+        freq: 960,
+        endFreq: 480,
+        endFreqAt: 1.55,
+        startTime: now + 1.38,
+        attack: 0.06,
+        peakGain: gainScale,
+        duration: 1.65,
+        filter: { type: 'lowpass', freq: cutoff * 0.85, q: 0.9 },
+      });
+    }
+  }
+
+  /** Low guttural zombie groan/snarl, attenuated by distance. */
+  public playZombieGroan(distance: number, heavy = false): void {
+    if (!this.ctx || !this.masterGain || distance > 34) return;
+    const now = this.ctx.currentTime;
+    const atten = Math.max(0.04, 1 - distance / 34);
+    const baseFreq = heavy ? 78 : 118 + Math.random() * 26;
+    this.playTone({
+      type: 'sawtooth',
+      freq: baseFreq,
+      endFreq: baseFreq * 0.68,
+      endFreqAt: 0.48,
+      startTime: now,
+      attack: 0.06,
+      peakGain: (heavy ? 0.18 : 0.12) * atten,
+      duration: 0.56,
+      filter: { type: 'bandpass', freq: heavy ? 260 : 420, q: 2.2 },
+    });
+    this.playNoiseBurst({
+      startTime: now + 0.03,
+      duration: 0.36,
+      attack: 0.05,
+      peakGain: 0.09 * atten,
+      filter: { type: 'bandpass', freq: heavy ? 320 : 620, q: 1.6 },
+    });
+  }
+
+  /** Piercing Screamer zombie shriek that alerts the surrounding horde. */
+  public playZombieScream(distance: number): void {
+    if (!this.ctx || !this.masterGain || distance > 85) return;
+    const now = this.ctx.currentTime;
+    const atten = Math.max(0.08, 1 - distance / 85);
+    this.playTone({
+      type: 'sawtooth',
+      freq: 620,
+      endFreq: 1480,
+      endFreqAt: 0.45,
+      startTime: now,
+      attack: 0.03,
+      peakGain: 0.22 * atten,
+      holdUntil: 0.72,
+      holdGain: 0.16 * atten,
+      duration: 1.05,
+      filter: { type: 'bandpass', freq: 1350, endFreq: 2100, endFreqAt: 0.85, q: 2.6 },
+    });
+    this.playNoiseBurst({
+      startTime: now + 0.02,
+      duration: 0.88,
+      attack: 0.04,
+      peakGain: 0.14 * atten,
+      filter: { type: 'highpass', freq: 1600, q: 1.1 },
+    });
+  }
+
+  /** Acid spit hiss & splatter for Spitter zombies. */
+  public playZombieAcidSpit(distance: number): void {
+    if (!this.ctx || !this.masterGain || distance > 40) return;
+    const now = this.ctx.currentTime;
+    const atten = Math.max(0.06, 1 - distance / 40);
+    this.playNoiseBurst({
+      startTime: now,
+      duration: 0.28,
+      attack: 0.015,
+      peakGain: 0.16 * atten,
+      filter: { type: 'bandpass', freq: 2400, endFreq: 860, endFreqAt: 0.26, q: 1.8 },
+    });
+  }
+
+  /** Crisp impact / headshot confirmation when hitting a zombie. */
+  public playZombieHit(headshot = false): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.playTone({
+      type: headshot ? 'triangle' : 'sine',
+      freq: headshot ? 940 : 185,
+      endFreq: headshot ? 420 : 82,
+      endFreqAt: headshot ? 0.08 : 0.07,
+      startTime: now,
+      attack: 0.003,
+      peakGain: headshot ? 0.18 : 0.13,
+      duration: 0.09,
+    });
+  }
+
+  /** Emergency defense beacon / wave start horn. */
+  public playDefenseHorn(victory = false): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const notes = victory ? [392, 523.25, 659.25] : [220, 196, 174.6];
+    for (let i = 0; i < notes.length; i++) {
+      this.playTone({
+        type: 'sawtooth',
+        freq: notes[i],
+        startTime: now + i * 0.22,
+        attack: 0.03,
+        peakGain: 0.13,
+        duration: 0.28,
+        filter: { type: 'lowpass', freq: 950, q: 1.2 },
+      });
+    }
+  }
 }

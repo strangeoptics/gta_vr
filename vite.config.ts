@@ -26,6 +26,12 @@ export default defineConfig(({ mode }) => ({
             return 'multiplayer';
           }
           if (
+            id.includes('/src/zombie/') ||
+            id.includes('\\src\\zombie\\')
+          ) {
+            return 'zombie';
+          }
+          if (
             id.includes('/src/world/kit/') ||
             id.includes('\\src\\world\\kit\\') ||
             id.includes('/src/engine/') ||

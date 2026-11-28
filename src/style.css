@@ -1969,3 +1969,110 @@ body,
   text-align: center;
   margin-top: 4px;
 }
+
+/* Zombie Outbreak & Co-op Survival HUD */
+.zombie-hud {
+  position: fixed;
+  top: 86px;
+  left: 20px;
+  z-index: 16;
+  min-width: 248px;
+  max-width: 300px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: rgba(24, 8, 16, 0.86);
+  border: 1px solid rgba(255, 58, 72, 0.58);
+  box-shadow: 0 0 22px rgba(255, 42, 75, 0.24), 0 8px 20px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.zombie-hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.zombie-hud-phase {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #ff5c72;
+  text-transform: uppercase;
+}
+
+.zombie-hud-kills {
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffd166;
+}
+
+.zombie-hud-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #e2e8f0;
+}
+
+.zombie-noise-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(56, 242, 156, 0.16);
+  border: 1px solid rgba(56, 242, 156, 0.45);
+  color: #58f0a4;
+}
+
+.zombie-noise-pill.is-audible {
+  background: rgba(250, 204, 21, 0.16);
+  border-color: rgba(250, 204, 21, 0.5);
+  color: #fde047;
+}
+
+.zombie-noise-pill.is-loud {
+  background: rgba(255, 58, 72, 0.22);
+  border-color: rgba(255, 58, 72, 0.65);
+  color: #ff6b81;
+}
+
+.zombie-defense-box {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.zombie-defense-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2cf6ff;
+}
+
+.zombie-core-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.zombie-core-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ef4444, #facc15, #22c55e);
+  transition: width 120ms linear;
+}
+
+.zombie-defense-sub {
+  font-size: 11px;
+  color: #cbd5e1;
+}

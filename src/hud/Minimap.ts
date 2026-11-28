@@ -7,6 +7,7 @@ import type {
   MinimapVesselMarker,
   TimeEra,
 } from '../types';
+import type { MinimapDefenseMarker, MinimapZombieMarker } from '../zombie/ZombieTypes';
 import {
   BEACH_START_X,
   BLOCK_SIZE,
@@ -130,7 +131,9 @@ export class Minimap {
     dinos: readonly MinimapDinoMarker[] = [],
     vessels: readonly MinimapVesselMarker[] = [],
     missionTarget: ParkingMissionTargetBlip | null = null,
-    remotePlayers: readonly MinimapRemotePlayerMarker[] = []
+    remotePlayers: readonly MinimapRemotePlayerMarker[] = [],
+    zombies: readonly MinimapZombieMarker[] = [],
+    defenseMarker: MinimapDefenseMarker | null = null
   ): void {
     const ctx = this.ctx;
     const r = this.radius;
@@ -338,6 +341,55 @@ export class Minimap {
       ctx.lineWidth = 1.4;
       ctx.stroke();
       ctx.restore();
+    }
+
+    // Active Zombie Co-op Defense perimeter ring
+    if (era === '1986' && defenseMarker && defenseMarker.active) {
+      const pulseR = defenseMarker.radius + Math.sin(elapsedSec * 4.5) * 1.6;
+      ctx.save();
+      ctx.translate(defenseMarker.x, defenseMarker.z);
+      ctx.strokeStyle = 'rgba(255, 58, 72, 0.85)';
+      ctx.fillStyle = 'rgba(255, 42, 75, 0.14)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, pulseR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffea80';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Zombies & Rescue Ambulances on radar
+    if (era === '1986' && zombies.length > 0) {
+      const ambFlash = Math.floor(elapsedSec * 6) % 2 === 0;
+      for (let i = 0; i < zombies.length; i++) {
+        const zm = zombies[i];
+        if (zm.isAmbulance) {
+          ctx.beginPath();
+          ctx.arc(zm.x, zm.z, 3.3, 0, Math.PI * 2);
+          ctx.fillStyle = ambFlash ? '#ffffff' : '#ff2a4b';
+          ctx.fill();
+          ctx.strokeStyle = '#d62839';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        } else {
+          const isSpecial = zm.archetype === 'brute' || zm.archetype === 'screamer';
+          ctx.beginPath();
+          ctx.arc(zm.x, zm.z, isSpecial ? 3.0 : 2.1, 0, Math.PI * 2);
+          ctx.fillStyle =
+            zm.archetype === 'spitter'
+              ? '#65ff33'
+              : zm.archetype === 'screamer'
+                ? '#ff3e9d'
+                : zm.alerted
+                  ? '#ff3b30'
+                  : '#9ae66e';
+          ctx.fill();
+        }
+      }
     }
 
     ctx.restore();

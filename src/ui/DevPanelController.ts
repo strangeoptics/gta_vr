@@ -8,6 +8,7 @@ import type { PerfSnapshot } from '../engine/PerfMonitor';
 import { readStoredBool, writeStoredBool } from '../engine/storageUtils';
 import type { World } from '../types';
 import type { TimeOfDayPreset, WeatherMode } from '../world/AtmosphereWeatherSystem';
+import type { DefenseSiteId, ZombieDevStatus, ZombiePhaseMode } from '../zombie/ZombieTypes';
 import { isInsideBlock } from '../world/CityLayout';
 import { getDetailLodStats } from '../world/kit/BuildKit';
 import { getNpcLodStats } from '../world/kit/CharacterFactory';
@@ -77,6 +78,11 @@ export interface DevPanelCallbacks {
   onSetTimeOfDayPreset?: (preset: TimeOfDayPreset) => void;
   onSetWeatherMode?: (mode: WeatherMode) => void;
   onTriggerLightning?: () => void;
+  getZombieStatus?: () => ZombieDevStatus;
+  onToggleZombieMode?: (enabled: boolean) => void;
+  onSetZombiePhaseMode?: (mode: ZombiePhaseMode) => void;
+  onStartZombieDefense?: (siteId: DefenseSiteId) => void;
+  onStopZombieDefense?: () => void;
 }
 
 /**
@@ -101,6 +107,9 @@ export class DevPanelController {
   private readonly panelHeadingEl: HTMLElement;
   private readonly panelLocationEl: HTMLElement;
   private readonly panelWeatherEl: HTMLElement;
+  private readonly toggleZombieEl: HTMLInputElement;
+  private readonly panelZombieEl: HTMLElement;
+  private readonly getZombieStatus?: () => ZombieDevStatus;
   private readonly panelPerfEl: HTMLElement;
   private readonly panelCullingEl: HTMLElement;
   private readonly panelDetailLodEl: HTMLElement;
@@ -165,6 +174,7 @@ export class DevPanelController {
   private lastPanelHeading = '';
   private lastPanelLocation = '';
   private lastPanelWeather = '';
+  private lastPanelZombie = '';
   private lastPanelPerf = '';
   private lastPanelCulling = '';
   private lastPanelDetailLod = '';
@@ -183,6 +193,7 @@ export class DevPanelController {
     this.onSetMoney = callbacks.onSetMoney;
     this.onTeleportToFinding = callbacks.onTeleportToFinding;
     this.getVrQualityLabel = callbacks.getVrQualityLabel;
+    this.getZombieStatus = callbacks.getZombieStatus;
 
     this.panelEl = this.getEl('dev-panel');
     this.closeBtnEl = this.getEl('dev-panel-close') as HTMLButtonElement;
@@ -201,6 +212,8 @@ export class DevPanelController {
     this.panelHeadingEl = this.getEl('dev-panel-heading');
     this.panelLocationEl = this.getEl('dev-panel-location');
     this.panelWeatherEl = this.getEl('dev-panel-weather');
+    this.toggleZombieEl = this.getEl('dev-toggle-zombie') as HTMLInputElement;
+    this.panelZombieEl = this.getEl('dev-panel-zombie');
     this.panelPerfEl = this.getEl('dev-panel-perf');
     this.panelCullingEl = this.getEl('dev-panel-culling');
     this.panelDetailLodEl = this.getEl('dev-panel-detaillod');
@@ -273,6 +286,61 @@ export class DevPanelController {
     this.getEl('dev-weather-lightning').addEventListener(
       'click',
       () => callbacks.onTriggerLightning?.(),
+      { signal }
+    );
+
+    this.toggleZombieEl.addEventListener(
+      'change',
+      () => {
+        callbacks.onToggleZombieMode?.(this.toggleZombieEl.checked);
+        this.showStatusMessage(
+          this.toggleZombieEl.checked
+            ? '☣️ Zombie-Ausbruch aktiviert!'
+            : '✓ Zombie-Modus deaktiviert & zurückgesetzt.'
+        );
+      },
+      { signal }
+    );
+
+    const bindZombiePhase = (id: string, mode: ZombiePhaseMode): void => {
+      this.getEl(id).addEventListener(
+        'click',
+        () => {
+          callbacks.onSetZombiePhaseMode?.(mode);
+          this.showStatusMessage(
+            mode === 'auto' ? '☣️ Zombie-Phasen: Automatisch' : `☣️ Zombie-Phase ${mode} erzwungen.`
+          );
+        },
+        { signal }
+      );
+    };
+    bindZombiePhase('dev-zombie-phase-auto', 'auto');
+    bindZombiePhase('dev-zombie-phase-1', 1);
+    bindZombiePhase('dev-zombie-phase-2', 2);
+    bindZombiePhase('dev-zombie-phase-3', 3);
+    bindZombiePhase('dev-zombie-phase-4', 4);
+
+    const bindDefenseBtn = (id: string, siteId: DefenseSiteId, label: string): void => {
+      this.getEl(id).addEventListener(
+        'click',
+        () => {
+          this.toggleZombieEl.checked = true;
+          callbacks.onStartZombieDefense?.(siteId);
+          this.showStatusMessage(`🛡️ Koop-Verteidigung gestartet: ${label}`);
+        },
+        { signal }
+      );
+    };
+    bindDefenseBtn('dev-zombie-def-hedera', 'hedera', 'Hotel Hedera');
+    bindDefenseBtn('dev-zombie-def-bazooka', 'bazooka', 'Bazooka Imbiss');
+    bindDefenseBtn('dev-zombie-def-parking', 'parking', 'Sunset Parkhaus');
+
+    this.getEl('dev-zombie-def-stop').addEventListener(
+      'click',
+      () => {
+        callbacks.onStopZombieDefense?.();
+        this.showStatusMessage('🛡️ Koop-Verteidigung gestoppt.');
+      },
       { signal }
     );
 
@@ -671,6 +739,22 @@ export class DevPanelController {
         if (this.lastPanelWeather !== weatherText) {
           this.panelWeatherEl.textContent = weatherText;
           this.lastPanelWeather = weatherText;
+        }
+      }
+
+      const zStat = this.getZombieStatus?.();
+      if (zStat) {
+        if (this.toggleZombieEl.checked !== zStat.enabled) {
+          this.toggleZombieEl.checked = zStat.enabled;
+        }
+        const zText = !zStat.enabled
+          ? 'Inaktiv'
+          : `Ph ${zStat.phase} (${zStat.phaseMode}) · ${zStat.activeZombies} aktiv · ${zStat.kills} Kills · Lärm ${zStat.noisePct}%${
+              zStat.defenseActive ? ` · 🛡️ W${zStat.defenseWave}` : ''
+            }`;
+        if (this.lastPanelZombie !== zText) {
+          this.panelZombieEl.textContent = zText;
+          this.lastPanelZombie = zText;
         }
       }
 

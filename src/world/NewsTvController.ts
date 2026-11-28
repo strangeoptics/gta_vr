@@ -83,6 +83,76 @@ const TICKER_TEXT =
   '+++ SUNWAVE SURF RENTAL: 40% WENIGER HAIE AM PALM PIER GARANTIERT ' +
   '+++ BÜRGERMEISTER: „MEHR NEON LÖST ALLE VERKEHRSPROBLEME!“   ';
 
+const ZOMBIE_TICKER_BY_PHASE: Readonly<Record<1 | 2 | 3 | 4, string>> = {
+  1:
+    '   +++ EILMELDUNG: MYSTERIÖSE BEISS-VORFÄLLE AM OCEAN DRIVE & STRAND ' +
+    '+++ PCFD RESCUE IM DAUEREINSATZ — KRANKENWAGEN RÜCKEN AUS ' +
+    '+++ POLIZEI BITTET BEVÖLKERUNG UM RUHE: DUNKLE GASSEN MEIDEN   ',
+  2:
+    '   +++ BIO-WARNUNG STUFE 2: AUSBRUCH IN PALM CITY BESTÄTIGT ' +
+    '+++ SCHNELLE INFIZIERTE REAGIEREN MASSIV AUF LÄRM & SCHÜSSE ' +
+    '+++ BLEIBEN SIE IN GESICHERTEN GEBÄUDEN — NOTRUF ÜBERLASTET   ',
+  3:
+    '   +++ QUARANTÄNE AUSGERUFEN: ALLE BRÜCKEN & HAFEN ABGERIEGELT ' +
+    '+++ WARNUNG VOR KOLOSSEN & SÄURE-SPUCKERN AM SUNSET BOULEVARD ' +
+    '+++ NOTFALL-STÜTZPUNKTE BEI HOTEL HEDERA, BAZOOKA & PARKHAUS-DACH   ',
+  4:
+    '   +++ AUSNAHMEZUSTAND: EVAKUIERUNG GESCHEITERT — HORDE IM STADTZENTRUM ' +
+    '+++ ACHTUNG KREISCHER: SCHREIE LOCKEN ALLE INFIZIERTEN IM UMKREIS AN ' +
+    '+++ PCN 86 SENDET AUF NOTSTROM — HALTEN SIE ZUSAMMEN UND ÜBERLEBEN SIE   ',
+};
+
+const ZOMBIE_TV_SEGMENTS: Readonly<Record<1 | 2 | 3 | 4, NewsTvSegmentVoiceSpec>> = {
+  1: {
+    index: 0,
+    title: 'PCN 86 — EILMELDUNG (PHASE 1)',
+    subtitle: 'Mysteriöse Vorfälle am Ocean Drive · Krankenwagen im Dauereinsatz',
+    voiceScript:
+      'Wir unterbrechen das laufende Programm für eine Eilmeldung von P C N sechsundachtzig! ' +
+      'Aus mehreren Stadtteilen von Palm City werden bizarre Angriffe durch stark desorientierte Personen gemeldet. ' +
+      'Krankenwagen und Polizei sind im Dauereinsatz. Bitte bleiben Sie wachsam und meiden Sie abgelegene Gassen.',
+    preferredGender: 'male',
+    rate: 1.04,
+    pitch: 0.96,
+  },
+  2: {
+    index: 0,
+    title: 'PCN 86 — SONDERSENDUNG: AUSBRUCH',
+    subtitle: 'Infektionswelle breitet sich aus · Lärm lockt Sprinter an!',
+    voiceScript:
+      'P C N sechsundachtzig Sondersendung! Die Lage in Palm City eskaliert: ' +
+      'Das Gesundheitsamt bestätigt eine unbekannte Infektionswelle. Augenzeugen berichten von extrem schnellen Sprintern, ' +
+      'die sofort auf Schüsse, Motorenlärm und Rufe reagieren. Verbarrikadieren Sie Türen und bleiben Sie leise!',
+    preferredGender: 'female',
+    rate: 1.05,
+    pitch: 0.98,
+  },
+  3: {
+    index: 0,
+    title: 'PCN 86 — QUARANTÄNE-ALARM',
+    subtitle: 'Stadt abgeriegelt · Kolosse & Säure-Spucker gesichtet',
+    voiceScript:
+      'Quarantäne-Alarm für ganz Palm City! Alle Zufahrtsstraßen wurden gesperrt. ' +
+      'Auf den Straßen patrouillieren nun riesige Kolosse sowie hochgefährliche Säure-Spucker. ' +
+      'Überlebende sammeln sich an den Notfall-Stützpunkten beim Hotel Hedera, beim Bazooka Imbiss und auf dem Dach des Sunset Parkhauses.',
+    preferredGender: 'male',
+    rate: 1.05,
+    pitch: 0.94,
+  },
+  4: {
+    index: 0,
+    title: 'PCN 86 — AUSNAHMEZUSTAND',
+    subtitle: 'Notstrombetrieb · Kreischer rufen Horden herbei!',
+    voiceScript:
+      'Achtung, dies ist eine automatische Notfall-Durchsage von P C N sechsundachtzig. ' +
+      'Über Palm City wurde der totale Ausnahmezustand verhängt. Schalten Sie Kreischer sofort aus, bevor ihre Schreie die gesamte Horde alarmieren. ' +
+      'Kämpfen Sie gemeinsam und halten Sie die Verteidigungslinien!',
+    preferredGender: 'female',
+    rate: 1.02,
+    pitch: 0.95,
+  },
+};
+
 /**
  * Procedural 1986 GTA-style animated TV News Channel ("PCN 86 — PALM CITY NEWS").
  * Renders onto an offscreen 512x384 CanvasTexture with ~18 FPS throttling when active.
@@ -106,6 +176,7 @@ export class NewsTvController {
   private lastDrawTime = -1;
   private tickerOffset = 0;
   private rentedTapes: VhsTapeSpec[] = [];
+  private zombiePhase: 0 | 1 | 2 | 3 | 4 = 0;
 
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -148,6 +219,20 @@ export class NewsTvController {
     return this.rentedTapes[this.segmentIndex - SEGMENTS.length] ?? null;
   }
 
+  public setZombiePhase(phase: 0 | 1 | 2 | 3 | 4): void {
+    if (this.zombiePhase === phase) return;
+    this.zombiePhase = phase;
+    if (phase > 0) {
+      this.segmentIndex = 0;
+      this.segmentTimer = 0;
+      this.staticFlash = 0.32;
+      if (this.watching) {
+        this.speakCurrentSegment();
+      }
+    }
+    this.drawFrame(this.lastDrawTime < 0 ? 0 : this.lastDrawTime);
+  }
+
   public getCurrentSegment(): NewsTvSegmentInfo {
     const tape = this.getActiveVhsTape();
     if (tape) {
@@ -156,6 +241,10 @@ export class NewsTvController {
         title: `📼 VHS · ${tape.title}`,
         subtitle: tape.tvSubtitle,
       };
+    }
+    const zPhase = this.zombiePhase;
+    if (zPhase !== 0 && this.segmentIndex === 0) {
+      return ZOMBIE_TV_SEGMENTS[zPhase];
     }
     return SEGMENTS[this.segmentIndex] ?? SEGMENTS[0];
   }
@@ -226,7 +315,11 @@ export class NewsTvController {
       });
       return;
     }
-    const seg = SEGMENTS[this.segmentIndex] ?? SEGMENTS[0];
+    const zPhase = this.zombiePhase;
+    const seg =
+      zPhase !== 0 && this.segmentIndex === 0
+        ? ZOMBIE_TV_SEGMENTS[zPhase]
+        : (SEGMENTS[this.segmentIndex] ?? SEGMENTS[0]);
     this.speaker.speak({
       text: seg.voiceScript,
       preferredGender: seg.preferredGender,
@@ -291,9 +384,15 @@ export class NewsTvController {
     } else {
       // Draw current PCN 86 broadcast segment
       switch (this.segmentIndex) {
-        case 0:
-          this.drawAnchorDesk(ctx, t);
+        case 0: {
+          const zPhase = this.zombiePhase;
+          if (zPhase !== 0) {
+            this.drawZombieEmergencyBroadcast(ctx, t, zPhase);
+          } else {
+            this.drawAnchorDesk(ctx, t);
+          }
           break;
+        }
         case 1:
           this.drawChopperCam(ctx, t);
           break;
@@ -675,6 +774,103 @@ export class NewsTvController {
     });
   }
 
+  private drawZombieEmergencyBroadcast(
+    ctx: CanvasRenderingContext2D,
+    t: number,
+    phase: 1 | 2 | 3 | 4
+  ): void {
+    const { w, h } = this;
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#2a0812');
+    bg.addColorStop(0.6, '#180914');
+    bg.addColorStop(1, '#0c060c');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle red hazard pulse border
+    const pulse = 0.45 + 0.55 * Math.sin(t * 5.2);
+    ctx.strokeStyle = `rgba(255, 42, 75, ${0.4 + pulse * 0.55})`;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 52, w - 20, h - 102);
+
+    // Top emergency header banner
+    ctx.fillStyle = '#c81d3e';
+    ctx.fillRect(24, 62, w - 48, 36);
+    ctx.fillStyle = '#ffea80';
+    ctx.font = '900 18px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`☣ BIO-NOTFALL · STUFE ${phase} / 4 · PALM CITY ☣`, w * 0.5, 86);
+
+    // Left: Stylized Palm City quarantine radar map
+    ctx.fillStyle = '#111622';
+    ctx.fillRect(28, 112, 210, 170);
+    ctx.strokeStyle = '#ff3b5c';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(28, 112, 210, 170);
+
+    // Stylized city blocks & pulsing infection zones
+    ctx.fillStyle = '#232c40';
+    ctx.fillRect(46, 128, 66, 62);
+    ctx.fillRect(122, 128, 66, 62);
+    ctx.fillRect(46, 200, 66, 62);
+    ctx.fillRect(122, 200, 66, 62);
+    ctx.fillStyle = '#143850';
+    ctx.fillRect(198, 114, 38, 166);
+
+    const hotspotCount = phase + 1;
+    const hotspots: Array<[number, number]> = [
+      [155, 160],
+      [155, 224],
+      [82, 160],
+      [82, 232],
+      [194, 192],
+    ];
+    for (let i = 0; i < hotspotCount; i++) {
+      const [hx, hy] = hotspots[i];
+      const rad = 10 + ((t * 16 + i * 7) % 18);
+      ctx.strokeStyle = `rgba(255, 58, 72, ${0.85 - (rad - 10) / 22})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(hx, hy, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ff2a4b';
+      ctx.beginPath();
+      ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Right: Phase status card
+    ctx.fillStyle = 'rgba(20, 10, 18, 0.88)';
+    ctx.fillRect(252, 112, 232, 170);
+    ctx.strokeStyle = '#ffae42';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(252, 112, 232, 170);
+
+    const seg = ZOMBIE_TV_SEGMENTS[phase];
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffae42';
+    ctx.font = '800 14px "Segoe UI", sans-serif';
+    ctx.fillText('PCN-86 KRISENSTAB', 266, 138);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 13px "Segoe UI", sans-serif';
+    ctx.fillText(`• Alarmstufe: Phase ${phase}`, 266, 168);
+    ctx.fillText('• Lärm & Sicht meiden!', 266, 192);
+    ctx.fillText('• Krankenwagen unterwegs', 266, 216);
+    ctx.fillText(phase >= 3 ? '• Stützpunkte verteidigen!' : '• Türen verriegeln!', 266, 240);
+
+    ctx.fillStyle = '#ff6b81';
+    ctx.font = '700 11px "Segoe UI", sans-serif';
+    ctx.fillText(seg.subtitle.slice(0, 34), 266, 268);
+
+    // Bottom studio caption bar
+    ctx.fillStyle = '#1b0a14';
+    ctx.fillRect(24, 294, w - 48, 34);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 14px "Segoe UI", sans-serif';
+    ctx.fillText('LIVE-SONDERSENDUNG · NOTFALLKANAL 86', 36, 316);
+  }
+
   private drawBroadcastHud(ctx: CanvasRenderingContext2D, t: number): void {
     const { w, h } = this;
 
@@ -712,9 +908,12 @@ export class NewsTvController {
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 17px "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
-    const textW = ctx.measureText(TICKER_TEXT).width;
+    const zPhase = this.zombiePhase;
+    const activeTicker =
+      zPhase !== 0 ? ZOMBIE_TICKER_BY_PHASE[zPhase] : TICKER_TEXT;
+    const textW = ctx.measureText(activeTicker).width;
     const x = w - (this.tickerOffset % (textW + w));
-    ctx.fillText(TICKER_TEXT, x, h - 15);
+    ctx.fillText(activeTicker, x, h - 15);
     ctx.restore();
 
     // Left ticker tag

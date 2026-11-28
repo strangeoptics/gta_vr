@@ -27,6 +27,7 @@ import type {
   TimeOfDayPreset,
   WeatherMode,
 } from './world/AtmosphereWeatherSystem';
+import type { ZombieHudSnapshot } from './zombie/ZombieTypes';
 
 export interface SafeSpaceHooks {
   onOpenWardrobe: (ctx?: { locationLabel?: string; preset?: SafeSpaceCameraPreset }) => void;
@@ -542,4 +543,5 @@ export interface HudState {
   bazookaOrder: BazookaOrderHudSnapshot | null;
   parkingMission?: ParkingMissionHudSnapshot | null;
   fishing?: FishingHudSnapshot | null;
+  zombie?: ZombieHudSnapshot | null;
 }

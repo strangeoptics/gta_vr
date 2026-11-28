@@ -24,6 +24,7 @@ import type { EconomySnapshot } from '../ui/menuViewModels';
 import { SafeSpaceUi, type SafeSpaceMode } from '../ui/SafeSpaceUi';
 import { VrMenuPanel, type VrMenuMode } from '../vr/VrMenuPanel';
 import type { VrSystem } from '../vr/VrSystem';
+import type { DefenseSiteId, ZombieDevStatus, ZombiePhaseMode } from '../zombie/ZombieTypes';
 import type { GameSession, TransactionOutcome } from './GameSession';
 
 export interface MenuCoordinatorDeps {
@@ -39,6 +40,11 @@ export interface MenuCoordinatorDeps {
   readonly persistCurrentPlayer: (markSavedNow?: boolean) => PlayerSlotSave;
   readonly applyProfileToScene: (profile: PlayerSlotSave) => void;
   readonly clearHeldInputs: () => void;
+  readonly getZombieStatus?: () => ZombieDevStatus;
+  readonly onToggleZombieMode?: (enabled: boolean) => void;
+  readonly onSetZombiePhaseMode?: (mode: ZombiePhaseMode) => void;
+  readonly onStartZombieDefense?: (siteId: DefenseSiteId) => void;
+  readonly onStopZombieDefense?: () => void;
 }
 
 /**
@@ -161,6 +167,11 @@ export class MenuCoordinator {
         deps.world.triggerLightningNow?.();
         this.showToast('⚡ Fernes Wetterleuchten & Donner ausgelöst!');
       },
+      getZombieStatus: deps.getZombieStatus,
+      onToggleZombieMode: deps.onToggleZombieMode,
+      onSetZombiePhaseMode: deps.onSetZombiePhaseMode,
+      onStartZombieDefense: deps.onStartZombieDefense,
+      onStopZombieDefense: deps.onStopZombieDefense,
     });
 
     this.safeSpaceUi = new SafeSpaceUi({

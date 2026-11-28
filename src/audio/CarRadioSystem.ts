@@ -48,7 +48,13 @@ export type RadioDeedKind =
   | 'time_jump'
   | 'weather_storm'
   | 'car_export'
-  | 'paynspray';
+  | 'paynspray'
+  | 'zombie_phase_1'
+  | 'zombie_phase_2'
+  | 'zombie_phase_3'
+  | 'zombie_phase_4'
+  | 'zombie_defense_start'
+  | 'zombie_defense_clear';
 
 export interface RadioDeedEvent {
   readonly kind: RadioDeedKind;
@@ -274,6 +280,56 @@ export class CarRadioSystem {
           gender: 'female',
           priority: 5,
           text: `Ein Hörer schreibt uns: Wer eben noch von der Polizei gejagt wurde, fährt einfach kurz bei Pay n Spray rein und kommt zehn Sekunden später in frischem Pastell-Lack wieder raus. Typisch Palm City!`,
+        };
+      }
+      case 'zombie_phase_1': {
+        return {
+          speaker: 'PCN-86 · EILMELDUNG',
+          gender: 'female',
+          priority: 10,
+          text: `Eilmeldung bei PCN-86! Aus dem Bereich Ocean Drive und den Seitengassen erreichen uns verstörende Notrufe: Mehrere desorientierte, aggressive Personen sollen Passanten angefallen haben. Krankenwagen sind im Einsatz — bitte meiden Sie dunkle Gassen!`,
+        };
+      }
+      case 'zombie_phase_2': {
+        return {
+          speaker: 'PCN-86 · SONDERSENDUNG',
+          gender: 'male',
+          priority: 10,
+          text: `Achtung, hier ist eine dringende Sondersendung von PCN-86! Die Vorfälle breiten sich rasant über ganz Palm City aus! Rettungskräfte berichten von extrem schnellen Angreifern, die massiv auf Lärm und Schüsse reagieren. Vermeiden Sie unnötigen Krach!`,
+        };
+      }
+      case 'zombie_phase_3': {
+        return {
+          speaker: 'PCN-86 · NOTFALL-FUNK',
+          gender: 'female',
+          priority: 10,
+          text: `Quarantäne-Warnung für Palm City! Die Behörden haben alle Brücken abgeriegelt. Augenzeugen melden gewaltige, schwer zu stoppende Kolosse und Infizierte, die ätzende Säure spucken. Suchen Sie befestigte Positionen auf!`,
+        };
+      }
+      case 'zombie_phase_4': {
+        return {
+          speaker: 'PCN-86 · KATASTROPHEN-ALARM',
+          gender: 'male',
+          priority: 10,
+          text: `Ausnahmezustand in Palm City! Dies ist kein Test! Das Studio evakuiert — auf den Straßen herrscht das pure Chaos, und schrille Kreischer locken ganze Horden an. Sollten Sie dies noch hören: Halten Sie zusammen und überleben Sie!`,
+        };
+      }
+      case 'zombie_defense_start': {
+        const site = event.detail || 'einem Notfall-Stützpunkt';
+        return {
+          speaker: 'PCN-86 · NOTFALL-FUNK',
+          gender: 'male',
+          priority: 10,
+          text: `Funkspruch empfangen! Überlebende haben bei ${site} ein Notfall-Leuchtfeuer aktiviert und verteidigen die Stellung gegen die Horden. Alle Einsatzkräfte in der Nähe: Unterstützen Sie die Verteidigung!`,
+        };
+      }
+      case 'zombie_defense_clear': {
+        const site = event.detail || 'dem Stützpunkt';
+        return {
+          speaker: 'PCN-86 · NOTFALL-FUNK',
+          gender: 'female',
+          priority: 10,
+          text: `Großartige Nachrichten über den Notfall-Kanal! Die Verteidiger bei ${site} haben alle Wellen zurückgeschlagen und das Gebiet vorerst gesichert. Palm City gibt nicht auf!`,
         };
       }
       default:

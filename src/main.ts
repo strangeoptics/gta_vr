@@ -56,6 +56,8 @@ import { RemotePlayerManager } from './net/RemotePlayerManager';
 import { MultiplayerChat } from './net/MultiplayerChat';
 import { StreetRaceController } from './net/StreetRaceController';
 import type { NetPlayerState, NetVehicleState, NetVesselState, NetVrPose } from './net/MultiplayerTypes';
+import { ZombieModeSystem } from './zombie/ZombieModeSystem';
+import { DEFENSE_SITES, type DefenseSiteId, type ZombiePhaseMode } from './zombie/ZombieTypes';
 
 function setupRendererAndPostFx(
   canvas: HTMLCanvasElement,
@@ -222,6 +224,83 @@ function bootstrap(): () => void {
   const wanted = new WantedSystem();
   const police = new PoliceSystem(scene);
   const minimap = new Minimap(minimapCanvas);
+  const zombieMode = new ZombieModeSystem(scene, {
+    onPhaseChanged: (phase, _title, toast) => {
+      world.safeSpace?.tv.setZombiePhase(phase);
+      world.cliffVilla?.tv.setZombiePhase(phase);
+      if (phase === 1 || phase === 2 || phase === 3 || phase === 4) {
+        wanted.reset();
+        police.reset();
+        const deedMap = {
+          1: 'zombie_phase_1',
+          2: 'zombie_phase_2',
+          3: 'zombie_phase_3',
+          4: 'zombie_phase_4',
+        } as const;
+        carRadio.recordDeed({ kind: deedMap[phase] });
+        if (phase === 3) {
+          world.setWeatherMode?.('rain');
+        } else if (phase === 4) {
+          world.setWeatherMode?.('storm');
+          world.setTimeOfDayPreset?.('night');
+        }
+      } else {
+        world.setWeatherMode?.('auto');
+        world.setTimeOfDayPreset?.('auto');
+      }
+      if (toast) showToast(toast);
+    },
+    onPlayerDamaged: (damage, sourceLabel) => {
+      if (session.health <= 0) return;
+      session.health = Math.max(0, session.health - damage);
+      if (vrRef?.isPresenting()) {
+        vrHaptics.playVehicleCrash(damage, session.health <= 0);
+      }
+      if (session.health <= 0) {
+        session.health = 100;
+        zombieMode.setDowned(0);
+        if (zombieMode.isDefenseActive()) {
+          zombieMode.stopDefense();
+        }
+        player.teleport(DEFAULT_SPAWN.x, defaultGroundY, DEFAULT_SPAWN.z, 0);
+        showToast(`💀 Von ${sourceLabel} überwältigt — am Ocean Drive neu gesammelt!`);
+      }
+    },
+    onZombieKilled: (rewardCash, archetypeName, headshot) => {
+      session.money += rewardCash;
+      if (headshot) {
+        showToast(`🎯 Kopfschuss! ${archetypeName} erledigt (+$${rewardCash})`);
+      }
+    },
+    onDistantSiren: (kind, distNorm) => audio.playDistantEmergencySiren(kind, distNorm),
+    onZombieGroan: (distance, heavy) => audio.playZombieGroan(distance, heavy),
+    onZombieScream: (distance) => audio.playZombieScream(distance),
+    onZombieAcidSpit: (distance) => audio.playZombieAcidSpit(distance),
+    onZombieHitSound: (headshot) => audio.playZombieHit(headshot),
+    onDefenseHorn: (victory) => audio.playDefenseHorn(victory),
+    onAllyShotSound: () => audio.playWeaponFire('pistol'),
+    onSupplyClaimed: () => {
+      session.ammo.pistol = Math.min(240, (session.ammo.pistol ?? 0) + 36);
+      session.ammo.smg = Math.min(360, (session.ammo.smg ?? 0) + 60);
+      session.ammo.rifle = Math.min(300, (session.ammo.rifle ?? 0) + 45);
+      session.ammo.shotgun = Math.min(96, (session.ammo.shotgun ?? 0) + 16);
+      session.health = Math.min(100, session.health + 50);
+      audio.playCashRegister();
+      showToast('📦 Nachschub erhalten: +Munition & +50 HP!');
+      persistCurrentPlayer(false);
+    },
+    onDefenseReward: (cash, message) => {
+      session.money += cash;
+      audio.playCashRegister();
+      showToast(message);
+      if (message.includes('SIEG')) {
+        carRadio.recordDeed({ kind: 'zombie_defense_clear', detail: 'Palm City' });
+      }
+      persistCurrentPlayer(false);
+    },
+    onToast: (msg) => showToast(msg),
+  });
+  let zombieMoveNoiseTimer = 0;
 
   let lastRadioWantedLevel = 0;
   const carRadioCtxScratch = {
@@ -354,6 +433,7 @@ function bootstrap(): () => void {
       vehicles.applyVillaSavedVehicles(session.savedVillaVehicles, world);
       wanted.reset();
       police.reset();
+      zombieMode.resetAll();
       payNSpray?.reset();
       world.bazookaCooking?.reset();
       world.policeStation?.releaseFromJail();
@@ -373,6 +453,25 @@ function bootstrap(): () => void {
       menus.refreshProfiles();
     },
     clearHeldInputs: () => inputController.clearHeldInputs(),
+    getZombieStatus: () => zombieMode.getDevStatus(),
+    onToggleZombieMode: (enabled: boolean) => {
+      zombieMode.setEnabled(enabled);
+      remotePlayers.sendLocalEvent('zombie_toggle', { zombieEnabled: enabled });
+    },
+    onSetZombiePhaseMode: (mode: ZombiePhaseMode) => {
+      zombieMode.setPhaseMode(mode);
+      remotePlayers.sendLocalEvent('zombie_phase', { zombiePhase: mode });
+    },
+    onStartZombieDefense: (siteId: DefenseSiteId) => {
+      const hasPeers = remotePlayers.getStatusSnapshot().remoteCount > 0;
+      zombieMode.startDefense(siteId, hasPeers);
+      carRadio.recordDeed({ kind: 'zombie_defense_start', detail: DEFENSE_SITES[siteId].name });
+      remotePlayers.sendLocalEvent('zombie_defense_start', { defenseSiteId: siteId });
+    },
+    onStopZombieDefense: () => {
+      zombieMode.stopDefense();
+      remotePlayers.sendLocalEvent('zombie_defense_stop');
+    },
   });
 
   const showToast = (msg: string): void => menus.showToast(msg);
@@ -418,8 +517,18 @@ function bootstrap(): () => void {
     onImpact: (prop, impactSpeed, surface, hand) => {
       const heavy = prop.grabRadius > 0.42;
       audio.playPropImpact(impactSpeed, heavy);
+      prop.mesh.getWorldPosition(propImpactPosTmp);
+      if (zombieMode.isEnabled() && impactSpeed > 1.8) {
+        zombieMode.emitNoise(
+          propImpactPosTmp.x,
+          propImpactPosTmp.y,
+          propImpactPosTmp.z,
+          heavy ? 28 : 20,
+          6,
+          true
+        );
+      }
       if (vrRef?.isPresenting()) {
-        prop.mesh.getWorldPosition(propImpactPosTmp);
         const dist = propImpactPosTmp.distanceTo(focusPos);
         const preferredHand = hand === 'left' || hand === 'right' ? hand : 'both';
         vrHaptics.playPropImpact(preferredHand, impactSpeed, heavy, surface, dist);
@@ -610,10 +719,40 @@ function bootstrap(): () => void {
           audio.playUiClick();
           return;
         }
+        if (cmd === 'zombie') {
+          const arg = (parts[1] ?? '').toLowerCase();
+          const hasPeers = remotePlayers.getStatusSnapshot().remoteCount > 0;
+          if (arg === 'off' || arg === 'aus') {
+            zombieMode.setEnabled(false);
+            remotePlayers.sendLocalEvent('zombie_toggle', { zombieEnabled: false });
+            mpChat.appendMessage('☣️ Zombie', `${senderName} hat den Zombie-Modus deaktiviert.`, true);
+          } else if (arg === 'stop') {
+            zombieMode.stopDefense();
+            remotePlayers.sendLocalEvent('zombie_defense_stop');
+            mpChat.appendMessage('🛡️ Koop', `${senderName} hat die Verteidigung beendet.`, true);
+          } else if (arg === 'hedera' || arg === 'bazooka' || arg === 'parking') {
+            zombieMode.startDefense(arg, hasPeers);
+            carRadio.recordDeed({ kind: 'zombie_defense_start', detail: DEFENSE_SITES[arg].name });
+            remotePlayers.sendLocalEvent('zombie_defense_start', { defenseSiteId: arg });
+            mpChat.appendMessage('🛡️ Koop', `${senderName} startet Verteidigung: ${DEFENSE_SITES[arg].name}!`, true);
+          } else if (arg === '1' || arg === '2' || arg === '3' || arg === '4') {
+            const p = Number(arg) as 1 | 2 | 3 | 4;
+            if (!zombieMode.isEnabled()) zombieMode.setEnabled(true);
+            zombieMode.setPhaseMode(p);
+            remotePlayers.sendLocalEvent('zombie_phase', { zombiePhase: p });
+            mpChat.appendMessage('☣️ Zombie', `${senderName} setzt Ausbruch auf Phase ${p}.`, true);
+          } else {
+            zombieMode.setEnabled(true);
+            remotePlayers.sendLocalEvent('zombie_toggle', { zombieEnabled: true });
+            mpChat.appendMessage('☣️ Zombie', `${senderName} hat den Zombie-Ausbruch gestartet!`, true);
+          }
+          audio.playUiClick();
+          return;
+        }
         if (cmd === 'help' || cmd === 'hilfe') {
           mpChat.appendMessage(
             '🌐 Befehle',
-            '/race · /race stop · /winken · /tanzen · /jubeln · /tp [Name] · /pay <Betrag> [Name]',
+            '/zombie [on|off|1-4|hedera|bazooka|parking|stop] · /race · /winken · /tanzen · /jubeln · /tp [Name] · /pay <Betrag>',
             false
           );
           return;
@@ -735,6 +874,36 @@ function bootstrap(): () => void {
           false
         );
         showToast(`🏁 ${peerName} ist im Ziel (${place}. Platz · ${data.raceTimeSec.toFixed(2)}s)!`);
+      } else if (kind === 'zombie_toggle' && typeof data?.zombieEnabled === 'boolean') {
+        zombieMode.setEnabled(data.zombieEnabled);
+        mpChat.appendMessage(
+          '☣️ Zombie',
+          `${peerName} hat den Zombie-Modus ${data.zombieEnabled ? 'aktiviert' : 'deaktiviert'}.`,
+          false
+        );
+      } else if (kind === 'zombie_phase' && data?.zombiePhase) {
+        if (!zombieMode.isEnabled()) zombieMode.setEnabled(true);
+        zombieMode.setPhaseMode(data.zombiePhase);
+      } else if (kind === 'zombie_defense_start' && data?.defenseSiteId) {
+        const hasPeers = remotePlayers.getStatusSnapshot().remoteCount > 0;
+        zombieMode.startDefense(data.defenseSiteId, hasPeers);
+        carRadio.recordDeed({
+          kind: 'zombie_defense_start',
+          detail: DEFENSE_SITES[data.defenseSiteId].name,
+        });
+        mpChat.appendMessage(
+          '🛡️ Koop',
+          `${peerName} startet Koop-Verteidigung bei ${DEFENSE_SITES[data.defenseSiteId].name}!`,
+          false
+        );
+      } else if (kind === 'zombie_defense_stop') {
+        zombieMode.stopDefense();
+      } else if (
+        kind === 'zombie_hit' &&
+        typeof data?.zombieIndex === 'number' &&
+        typeof data?.zombieDamage === 'number'
+      ) {
+        zombieMode.applyRemoteZombieHit(data.zombieIndex, data.zombieDamage);
       } else if (kind === 'delorean_jump' && data?.targetEra) {
         const pCar = vehicles.getPassengerVehicle();
         if (pCar && pCar.isDelorean && world.getEra() !== data.targetEra) {
@@ -963,14 +1132,26 @@ function bootstrap(): () => void {
         const fireZone = world.getZoneName(actorPos.x, actorPos.y, actorPos.z);
         const shotDist = weaponCombat.getLastShotRay(shotOriginTmp, shotDirTmp);
         world.nightclub?.onWeaponFired(shotOriginTmp, shotDirTmp, shotDist, actorPos);
-        const hitRes = police.handlePlayerShot(shotOriginTmp, shotDirTmp, shotDist, wDef.damage);
-        if (hitRes.killed) {
-          wanted.reportCrime('kill_police', actorPos, fireZone);
-          showToast('🚨 PCPD-Beamter außer Gefecht — Verstärkung unterwegs!');
-        } else if (hitRes.hit) {
-          wanted.reportCrime('assault_police', player.position, fireZone);
+        if (zombieMode.isEnabled()) {
+          const gunNoiseRadius = wId === 'shotgun' ? 72 : wId === 'rifle' ? 62 : wId === 'smg' ? 55 : 48;
+          zombieMode.emitNoise(actorPos.x, actorPos.y, actorPos.z, gunNoiseRadius, 9, true);
+          const zRes = zombieMode.handlePlayerShot(shotOriginTmp, shotDirTmp, shotDist, wDef.damage);
+          if (zRes.hit) {
+            remotePlayers.sendLocalEvent('zombie_hit', {
+              zombieIndex: zRes.zombieIndex,
+              zombieDamage: zRes.headshot ? wDef.damage * 2.2 : wDef.damage,
+            });
+          }
         } else {
-          wanted.reportCrime('gunfire', player.position, fireZone);
+          const hitRes = police.handlePlayerShot(shotOriginTmp, shotDirTmp, shotDist, wDef.damage);
+          if (hitRes.killed) {
+            wanted.reportCrime('kill_police', actorPos, fireZone);
+            showToast('🚨 PCPD-Beamter außer Gefecht — Verstärkung unterwegs!');
+          } else if (hitRes.hit) {
+            wanted.reportCrime('assault_police', player.position, fireZone);
+          } else {
+            wanted.reportCrime('gunfire', player.position, fireZone);
+          }
         }
       } else if (wDef.isMelee && world.getEra() === '1986') {
         const meleeMul = session.getMeleeDamageMultiplier();
@@ -982,20 +1163,31 @@ function bootstrap(): () => void {
           world.gym.controller.applyPunchBagHit(dx, dz, 0.9 * meleeMul);
         }
         const shotDist = Math.min(2.6, weaponCombat.getLastShotRay(shotOriginTmp, shotDirTmp));
-        const hitRes = police.handlePlayerShot(shotOriginTmp, shotDirTmp, shotDist, meleeDmg);
-        if (hitRes.killed) {
-          wanted.reportCrime(
-            'kill_police',
-            player.position,
-            world.getZoneName(player.position.x, player.position.y, player.position.z)
-          );
-          showToast('🚨 PCPD-Beamter im Nahkampf ausgeschaltet!');
-        } else if (hitRes.hit) {
-          wanted.reportCrime(
-            'assault_police',
-            player.position,
-            world.getZoneName(player.position.x, player.position.y, player.position.z)
-          );
+        if (zombieMode.isEnabled()) {
+          zombieMode.emitNoise(player.position.x, player.position.y, player.position.z, 10, 4, true);
+          const zRes = zombieMode.handlePlayerShot(shotOriginTmp, shotDirTmp, shotDist, meleeDmg);
+          if (zRes.hit) {
+            remotePlayers.sendLocalEvent('zombie_hit', {
+              zombieIndex: zRes.zombieIndex,
+              zombieDamage: meleeDmg,
+            });
+          }
+        } else {
+          const hitRes = police.handlePlayerShot(shotOriginTmp, shotDirTmp, shotDist, meleeDmg);
+          if (hitRes.killed) {
+            wanted.reportCrime(
+              'kill_police',
+              player.position,
+              world.getZoneName(player.position.x, player.position.y, player.position.z)
+            );
+            showToast('🚨 PCPD-Beamter im Nahkampf ausgeschaltet!');
+          } else if (hitRes.hit) {
+            wanted.reportCrime(
+              'assault_police',
+              player.position,
+              world.getZoneName(player.position.x, player.position.y, player.position.z)
+            );
+          }
         }
       }
     } else if (result === 'empty') {
@@ -1243,6 +1435,17 @@ function bootstrap(): () => void {
     },
     onMeleeHitPolice: (hitPos, radius, damage, isBat, isShove) => {
       if (world.getEra() !== '1986') return false;
+      if (zombieMode.isEnabled()) {
+        const zRes = zombieMode.handlePlayerMeleeHit(hitPos, radius, damage);
+        if (!zRes.hit) return false;
+        audio.playMeleeHit(isBat, isShove, 0.95);
+        zombieMode.emitNoise(hitPos.x, hitPos.y, hitPos.z, 12, 4, true);
+        remotePlayers.sendLocalEvent('zombie_hit', {
+          zombieIndex: zRes.zombieIndex,
+          zombieDamage: damage,
+        });
+        return true;
+      }
       const res = police.handlePlayerMeleeHit(hitPos, radius, damage);
       if (!res.hit) return false;
       audio.playMeleeHit(isBat, isShove, 0.95);
@@ -1789,7 +1992,18 @@ function bootstrap(): () => void {
 
         const payNSprayInteract = input.interactPressed && vehicles.isDriving();
         if (input.interactPressed) {
-          interactions.executePrimaryInteraction(paused, inVr);
+          const consumedByZombie =
+            !vehicles.isDriving() &&
+            !vessels.isPiloting() &&
+            zombieMode.tryInteract(
+              player.position.x,
+              player.position.y,
+              player.position.z,
+              remotePlayers.getStatusSnapshot().remoteCount > 0
+            );
+          if (!consumedByZombie) {
+            interactions.executePrimaryInteraction(paused, inVr);
+          }
         }
         interactions.update(dt, paused);
 
@@ -2148,6 +2362,42 @@ function bootstrap(): () => void {
       if (vrGrab.applyVehicleImpacts(world, activeMovingHitboxes) > 0) {
         audio.playUiClick();
       }
+      if (zombieMode.isEnabled()) {
+        if (wanted.isWanted()) wanted.reset();
+        const mpSnap = remotePlayers.getStatusSnapshot();
+        const hasPeers = mpSnap.remoteCount > 0;
+        const isHostOrOffline = mpSnap.status !== 'connected' || mpSnap.isHost;
+        zombieMoveNoiseTimer -= dt;
+        if (zombieMoveNoiseTimer <= 0) {
+          zombieMoveNoiseTimer = 0.45;
+          const curCar = vehicles.getActiveVehicle();
+          if (curCar && !curCar.isBicycle) {
+            const speedAbs = Math.abs(curCar.speed);
+            const carNoise = curCar.sirenOn ? 70 : speedAbs > 3 ? 22 + Math.min(34, speedAbs * 1.4) : 0;
+            if (carNoise > 0) {
+              zombieMode.emitNoise(curCar.x, curCar.y, curCar.z, carNoise, curCar.sirenOn ? 8 : 5, true);
+            }
+          } else if (!vehicles.isDriving() && !vessels.isPiloting()) {
+            const walkSpeed = Math.hypot(player.body.vx, player.body.vz);
+            if (walkSpeed > 4.2) {
+              zombieMode.emitNoise(player.position.x, player.position.y, player.position.z, 18, 4, true);
+            } else if (walkSpeed > 1.0) {
+              zombieMode.emitNoise(player.position.x, player.position.y, player.position.z, 6, 2, true);
+            }
+          }
+        }
+        zombieMode.update(
+          elapsed,
+          dt,
+          world,
+          focusPos,
+          vehicles.isDriving() || vessels.isPiloting(),
+          world.getAtmosphereSnapshot?.().isNight ?? false,
+          isHostOrOffline,
+          hasPeers
+        );
+        zombieMode.handleVehicleCollisions(activeMovingHitboxes);
+      }
     }
 
     const activeCar = vehicles.getActiveVehicle();
@@ -2282,11 +2532,15 @@ function bootstrap(): () => void {
     worldVoiceCtxScratch.kittSpeaking = kittSubtitle !== null || carRadioSubtitle !== null;
     const worldVoiceSubtitle = worldVoices.update(dt, worldVoiceCtxScratch);
     const activeVoiceSubtitle = kittSubtitle ?? carRadioSubtitle ?? worldVoiceSubtitle;
+    const zombiePrompt =
+      !paused && !isPilotingAny
+        ? zombieMode.getNearbyInteractPrompt(player.position.x, player.position.y, player.position.z)
+        : null;
     const promptText = spaceRide.isRiding()
       ? '[F] Weltraum-Lift-Fahrt überspringen'
       : tentWake.isActive()
         ? tentWake.getPromptText(inVr)
-        : interactions.getPromptText(paused, inVr);
+        : (zombiePrompt ?? interactions.getPromptText(paused, inVr));
     const equippedWeaponId = player.avatar.getWeaponId();
     const equippedWeaponDef = equippedWeaponId === 'none' ? null : getWeaponById(equippedWeaponId);
     const weaponAmmo =
@@ -2419,6 +2673,7 @@ function bootstrap(): () => void {
           bazookaOrder: world.bazookaCooking?.getHudSnapshot() ?? null,
           parkingMission: world.parkingGarage?.getMissionHud() ?? null,
           fishing: world.fishing?.controller.getHudSnapshot() ?? null,
+          zombie: zombieMode.getHudSnapshot(),
         },
         focusPos,
         camera,
@@ -2469,7 +2724,9 @@ function bootstrap(): () => void {
           currentEra === '1986'
             ? (streetRace.getMinimapTarget() ?? world.parkingGarage?.getMissionMinimapTarget() ?? null)
             : null,
-          remotePlayers.getMinimapMarkers()
+          remotePlayers.getMinimapMarkers(),
+          currentEra === '1986' ? zombieMode.getMinimapMarkers() : [],
+          currentEra === '1986' ? zombieMode.getDefenseMinimapMarker() : null
         );
         if (inVr) {
           vr.markMinimapDirty();

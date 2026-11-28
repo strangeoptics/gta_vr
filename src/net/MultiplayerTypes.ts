@@ -98,7 +98,12 @@ export type NetPlayerEventKind =
   | 'pay'
   | 'race_start'
   | 'race_finish'
-  | 'knockback';
+  | 'knockback'
+  | 'zombie_toggle'
+  | 'zombie_phase'
+  | 'zombie_defense_start'
+  | 'zombie_defense_stop'
+  | 'zombie_hit';
 
 export interface NetPlayerEventData {
   weaponId?: WeaponId;
@@ -114,6 +119,11 @@ export interface NetPlayerEventData {
   amount?: number;
   targetPeerId?: string;
   raceTimeSec?: number;
+  zombieEnabled?: boolean;
+  zombiePhase?: 'auto' | 1 | 2 | 3 | 4;
+  defenseSiteId?: 'hedera' | 'bazooka' | 'parking';
+  zombieIndex?: number;
+  zombieDamage?: number;
 }
 
 export interface NetChatMessage {
