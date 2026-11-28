@@ -782,7 +782,18 @@ export class PlayerController {
 
     this.position.set(this.body.x, this.body.y, this.body.z);
     this.avatar.root.position.copy(this.position);
+
+    // Smoothly turn body toward aim direction when holding a ranged weapon so aiming feels natural
+    const activeWep = this.avatar.getWeaponId();
+    if (activeWep !== 'none' && activeWep !== 'bat' && !this.swimming && !this.seated) {
+      const aimWorldYaw = wrapAngle(this.yaw + Math.PI);
+      const aimDiff = wrapAngle(aimWorldYaw - this.avatarYaw);
+      this.avatarYaw = wrapAngle(this.avatarYaw + aimDiff * Math.min(1, dt * 10));
+    }
     this.avatar.root.rotation.y = this.avatarYaw;
+
+    const aimYawOffset = wrapAngle(this.yaw + Math.PI - this.avatarYaw);
+    this.avatar.setAimAngles(this.pitch, aimYawOffset);
 
     const hSpeed = Math.hypot(this.body.vx, this.body.vz);
     this.avatar.setVisible(this.cameraMode === 'third');

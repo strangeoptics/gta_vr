@@ -29,10 +29,13 @@ export interface NetPlayerState {
   y: number;
   z: number;
   yaw: number;
+  aimPitch?: number;
+  aimYawOffset?: number;
   speed: number;
   grounded: boolean;
   seated: boolean;
   swimming: boolean;
+  dancing?: boolean;
   inVehicle: boolean;
   vehicle?: NetVehicleState | null;
   spacesuit: boolean;
@@ -45,7 +48,23 @@ export interface NetPlayerState {
 /** Compact AI traffic car tuple broadcast by the room host: [id, x, z, yaw, speed, steerAngle]. */
 export type NetTrafficCarTuple = [string, number, number, number, number, number];
 
-export type NetPlayerEventKind = 'attack' | 'fire_burp';
+export type NetPlayerEventKind = 'attack' | 'fire_burp' | 'bike_bell' | 'kitt_boost';
+
+export interface NetPlayerEventData {
+  weaponId?: WeaponId;
+  ox?: number;
+  oy?: number;
+  oz?: number;
+  ex?: number;
+  ey?: number;
+  ez?: number;
+}
+
+export interface NetChatMessage {
+  id: string;
+  name: string;
+  text: string;
+}
 
 export type ServerMessage =
   | {
@@ -82,9 +101,16 @@ export type ServerMessage =
       count?: number;
     }
   | {
+      type: 'chat';
+      id: string;
+      name: string;
+      text: string;
+    }
+  | {
       type: 'event';
       id: string;
       kind: NetPlayerEventKind;
+      data?: NetPlayerEventData;
     };
 
 export type MultiplayerConnectionStatus = 'offline' | 'connecting' | 'connected';

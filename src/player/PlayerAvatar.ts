@@ -44,6 +44,8 @@ export class PlayerAvatar {
   private dancing = false;
   private danceBeatPhase = 0;
   private danceHype = 0;
+  private aimPitch = 0;
+  private aimYawOffset = 0;
 
   constructor(initialOutfit: OutfitId = 'ocean-classic', initialWeapon: WeaponId = 'none') {
     this.root = new THREE.Group();
@@ -115,6 +117,20 @@ export class PlayerAvatar {
     this.danceHype = hype;
   }
 
+  /** Updates upper-body & weapon arm aim tracking (pitch in rad: +up/-down, yawOffset relative to body). */
+  public setAimAngles(aimPitch: number, aimYawOffset = 0): void {
+    this.aimPitch = THREE.MathUtils.clamp(aimPitch, -0.78, 0.78);
+    this.aimYawOffset = THREE.MathUtils.clamp(aimYawOffset, -1.15, 1.15);
+  }
+
+  public getAimPitch(): number {
+    return this.aimPitch;
+  }
+
+  public getAimYawOffset(): number {
+    return this.aimYawOffset;
+  }
+
   /** Triggers a brief recoil or melee swing animation on the right arm. */
   public triggerAttack(): void {
     this.attackPulse = 1.0;
@@ -140,11 +156,20 @@ export class PlayerAvatar {
     return outPos;
   }
 
-  /** Returns the approximate world position of the equipped weapon's muzzle/tip. */
+  /** Returns the exact world position of the equipped weapon's muzzle/tip. */
   public getMuzzleWorldPosition(out: THREE.Vector3): THREE.Vector3 {
     if (this.weaponAnchor) {
       this.weaponAnchor.updateWorldMatrix(true, false);
-      out.set(0, 0.06, 0.34).applyMatrix4(this.weaponAnchor.matrixWorld);
+      const tipY = this.weaponId === 'shotgun' ? 0.072 : this.weaponId === 'smg' ? 0.068 : 0.06;
+      const tipZ =
+        this.weaponId === 'shotgun'
+          ? 0.73
+          : this.weaponId === 'rifle'
+            ? 0.66
+            : this.weaponId === 'smg'
+              ? 0.33
+              : 0.23;
+      out.set(0, tipY, tipZ).applyMatrix4(this.weaponAnchor.matrixWorld);
       return out;
     }
     out.copy(this.root.position);
@@ -786,6 +811,71 @@ export class PlayerAvatar {
       const burpPitch = this.fireBurpTimer > 0 ? -Math.sin((this.fireBurpTimer / 1.1) * Math.PI) * 0.24 : 0;
       head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, breathe * 0.018 + burpPitch, k);
       blazerTail.rotation.x = THREE.MathUtils.lerp(blazerTail.rotation.x, 0.01 + breathe * 0.012, k);
+    }
+
+    // Override upper body, head & arms into realistic weapon-aiming pose when holding a firearm
+    const hasRangedWeapon = hasWeapon && this.weaponId !== 'bat';
+    if (hasRangedWeapon && !seated && !swimming && !this.dancing) {
+      const aimBlend = Math.min(1, dt * 16);
+      const isTwoHanded = this.weaponId === 'shotgun' || this.weaponId === 'rifle';
+      const pitch = this.aimPitch;
+      const yawOff = this.aimYawOffset;
+      const recoil = this.attackPulse;
+      const walkBob = Math.sin(this.walkCycle * 2) * 0.025 * moveFactor;
+
+      // Subtle torso twist & pitch toward aim line
+      torso.rotation.y = THREE.MathUtils.lerp(torso.rotation.y, yawOff * 0.52, aimBlend);
+      torso.rotation.x = THREE.MathUtils.lerp(
+        torso.rotation.x,
+        -pitch * 0.2 + 0.04 * moveFactor,
+        aimBlend
+      );
+
+      // Head tracks sight line cleanly
+      head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, yawOff * 0.45, aimBlend);
+      head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, -pitch * 0.52, aimBlend);
+
+      // Primary right arm & forearm aim directly along pitch + horizontal yaw offset + shot recoil
+      const shoulderPitch = -1.42 - pitch * 0.88 - recoil * (isTwoHanded ? 0.16 : 0.24) + walkBob;
+      rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, shoulderPitch, aimBlend);
+      rightArm.rotation.y = THREE.MathUtils.lerp(rightArm.rotation.y, yawOff * 0.35, aimBlend);
+      rightArm.rotation.z = THREE.MathUtils.lerp(
+        rightArm.rotation.z,
+        isTwoHanded ? -0.14 : -0.06,
+        aimBlend
+      );
+      rightForearm.rotation.x = THREE.MathUtils.lerp(
+        rightForearm.rotation.x,
+        (isTwoHanded ? -0.18 : -0.1) - recoil * 0.22,
+        aimBlend
+      );
+
+      // Support left arm stabilizes rifles/shotguns (and provides a tactical off-hand brace for pistols/SMGs)
+      const supportShoulderX = (isTwoHanded ? -1.32 : -1.24) - pitch * 0.85 - recoil * 0.12 + walkBob;
+      leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, supportShoulderX, aimBlend);
+      leftArm.rotation.y = THREE.MathUtils.lerp(leftArm.rotation.y, yawOff * 0.32, aimBlend);
+      leftArm.rotation.z = THREE.MathUtils.lerp(
+        leftArm.rotation.z,
+        isTwoHanded ? -0.42 : -0.34,
+        aimBlend
+      );
+      leftForearm.rotation.x = THREE.MathUtils.lerp(
+        leftForearm.rotation.x,
+        isTwoHanded ? -0.44 : -0.52,
+        aimBlend
+      );
+
+      // Counter-rotate weapon wrist pitch so the +Z barrel aligns EXACTLY with the aim line (not straight up!)
+      if (this.weaponAnchor) {
+        const armChainPitchX = torso.rotation.x + rightArm.rotation.x + rightForearm.rotation.x;
+        this.weaponAnchor.rotation.x = -armChainPitchX - pitch - recoil * 0.14;
+      }
+    } else if (this.weaponAnchor) {
+      this.weaponAnchor.rotation.x = THREE.MathUtils.lerp(
+        this.weaponAnchor.rotation.x,
+        0,
+        Math.min(1, dt * 12)
+      );
     }
 
     // Override both arms into a natural two-handed carrying pose when holding a prop unarmed

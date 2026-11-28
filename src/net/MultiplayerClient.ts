@@ -1,5 +1,7 @@
 import type {
   MultiplayerConnectionStatus,
+  NetChatMessage,
+  NetPlayerEventData,
   NetPlayerEventKind,
   NetPlayerState,
   NetTrafficCarTuple,
@@ -19,8 +21,9 @@ export interface MultiplayerClientHooks {
   onRoomCount?: (count: number) => void;
   onPeerState?: (state: NetPlayerState) => void;
   onTrafficSnapshot?: (cars: readonly NetTrafficCarTuple[]) => void;
+  onChatMessage?: (msg: NetChatMessage) => void;
   onPeerLeave?: (peerId: string, count?: number) => void;
-  onPeerEvent?: (peerId: string, kind: NetPlayerEventKind) => void;
+  onPeerEvent?: (peerId: string, kind: NetPlayerEventKind, data?: NetPlayerEventData) => void;
 }
 
 const RECONNECT_DELAY_MS = 4000;
@@ -169,10 +172,21 @@ export class MultiplayerClient {
     }
   }
 
-  public sendEvent(kind: NetPlayerEventKind): void {
+  public sendEvent(kind: NetPlayerEventKind, data?: NetPlayerEventData): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     try {
-      this.ws.send(JSON.stringify({ type: 'event', kind }));
+      this.ws.send(JSON.stringify(data ? { type: 'event', kind, data } : { type: 'event', kind }));
+    } catch {
+      // Ignore transient send errors
+    }
+  }
+
+  public sendChat(name: string, text: string): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    const clean = text.trim().slice(0, 160);
+    if (!clean) return;
+    try {
+      this.ws.send(JSON.stringify({ type: 'chat', name, text: clean }));
     } catch {
       // Ignore transient send errors
     }
@@ -281,10 +295,16 @@ export class MultiplayerClient {
       }
     } else if (msg.type === 'traffic' && Array.isArray(msg.cars)) {
       this.hooks.onTrafficSnapshot?.(msg.cars);
+    } else if (msg.type === 'chat' && typeof msg.text === 'string') {
+      this.hooks.onChatMessage?.({
+        id: msg.id,
+        name: msg.name,
+        text: msg.text,
+      });
     } else if (msg.type === 'leave' && typeof msg.id === 'string') {
       this.hooks.onPeerLeave?.(msg.id, msg.count);
     } else if (msg.type === 'event' && typeof msg.id === 'string') {
-      this.hooks.onPeerEvent?.(msg.id, msg.kind);
+      this.hooks.onPeerEvent?.(msg.id, msg.kind, msg.data);
     }
   }
 }

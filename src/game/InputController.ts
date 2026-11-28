@@ -22,6 +22,8 @@ export interface InputControllerHooks {
   onCycleWeapon: (delta: 1 | -1) => void;
   onCycleRadio?: (delta: 1 | -1) => void;
   onSelectWeaponSlot: (slotIndex: number) => void;
+  onOpenChat?: () => void;
+  isChatOpen?: () => boolean;
 }
 
 /**
@@ -223,6 +225,12 @@ export class InputController {
     }
 
     if (this.hooks.isPaused()) return;
+
+    if (e.code === 'KeyT' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      this.hooks.onOpenChat?.();
+      return;
+    }
 
     switch (e.code) {
       case 'KeyW':

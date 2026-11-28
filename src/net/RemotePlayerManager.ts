@@ -13,6 +13,8 @@ import { MultiplayerClient } from './MultiplayerClient';
 import type {
   MultiplayerConnectionStatus,
   MultiplayerStatusSnapshot,
+  NetChatMessage,
+  NetPlayerEventData,
   NetPlayerEventKind,
   NetPlayerState,
   NetTrafficCarTuple,
@@ -39,6 +41,8 @@ interface PeerSnapshot {
   y: number;
   z: number;
   yaw: number;
+  aimPitch: number;
+  aimYawOffset: number;
   speed: number;
   steerAngle: number;
   crankAngle: number;
@@ -64,6 +68,7 @@ interface RemotePeerEntry {
   grounded: boolean;
   seated: boolean;
   swimming: boolean;
+  dancing: boolean;
   inVehicle: boolean;
   hasVehicle: boolean;
   readonly vehicleState: NetVehicleState;
@@ -73,6 +78,8 @@ interface RemotePeerEntry {
   currentY: number;
   currentZ: number;
   currentYaw: number;
+  currentAimPitch: number;
+  currentAimYawOffset: number;
   currentSteer: number;
   currentCrank: number;
   currentLean: number;
@@ -81,7 +88,19 @@ interface RemotePeerEntry {
 export interface RemotePlayerManagerHooks {
   onToast?: (message: string) => void;
   onTrafficSnapshot?: (cars: readonly NetTrafficCarTuple[]) => void;
+  onChatMessage?: (msg: NetChatMessage) => void;
+  onPeerAction?: (peerName: string, kind: NetPlayerEventKind, data?: NetPlayerEventData) => void;
 }
+
+interface RemoteTracerSlot {
+  line: THREE.Line;
+  positions: Float32Array;
+  material: THREE.LineBasicMaterial;
+  life: number;
+}
+
+const REMOTE_TRACER_POOL_SIZE = 8;
+const REMOTE_TRACER_DURATION = 0.14;
 
 /**
  * Manages remote multiplayer avatars, smooth network interpolation, 80s neon nameplates,
@@ -93,6 +112,9 @@ export class RemotePlayerManager {
   private readonly peers = new Map<string, RemotePeerEntry>();
   private readonly minimapMarkers: MinimapRemotePlayerMarker[] = [];
   private readonly remoteVehicleList: NetVehicleState[] = [];
+  private readonly tracerPool: RemoteTracerSlot[] = [];
+  private readonly remoteMuzzleTmp = new THREE.Vector3();
+  private tracerCursor = 0;
 
   private sendAccum = SEND_INTERVAL_SEC;
   private trafficSendAccum = 0;
@@ -145,6 +167,22 @@ export class RemotePlayerManager {
     this.root.name = 'MultiplayerRemotePlayers';
     scene.add(this.root);
 
+    for (let i = 0; i < REMOTE_TRACER_POOL_SIZE; i++) {
+      const positions = new Float32Array(6);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const material = new THREE.LineBasicMaterial({
+        color: 0xffd166,
+        transparent: true,
+        opacity: 0.92,
+      });
+      const line = new THREE.Line(geo, material);
+      line.visible = false;
+      line.frustumCulled = false;
+      this.root.add(line);
+      this.tracerPool.push({ line, positions, material, life: 0 });
+    }
+
     this.client = new MultiplayerClient({
       onStatusChange: (status, room) => {
         const wasConnected = this.status === 'connected';
@@ -188,6 +226,9 @@ export class RemotePlayerManager {
           this.hooks.onTrafficSnapshot?.(cars);
         }
       },
+      onChatMessage: (msg) => {
+        this.hooks.onChatMessage?.(msg);
+      },
       onPeerLeave: (peerId, count) => {
         if (typeof count === 'number') {
           this.serverRoomCount = Math.max(1, count);
@@ -197,8 +238,8 @@ export class RemotePlayerManager {
           this.hooks.onToast?.(`🌐 ${removed.name} hat Palm City verlassen.`);
         }
       },
-      onPeerEvent: (peerId, kind) => {
-        this.applyPeerEvent(peerId, kind);
+      onPeerEvent: (peerId, kind, data) => {
+        this.applyPeerEvent(peerId, kind, data);
       },
     });
 
@@ -241,8 +282,12 @@ export class RemotePlayerManager {
     }
   }
 
-  public sendLocalEvent(kind: NetPlayerEventKind): void {
-    this.client.sendEvent(kind);
+  public sendLocalEvent(kind: NetPlayerEventKind, data?: NetPlayerEventData): void {
+    this.client.sendEvent(kind, data);
+  }
+
+  public sendChat(name: string, text: string): void {
+    this.client.sendChat(name, text);
   }
 
   public update(
@@ -263,10 +308,13 @@ export class RemotePlayerManager {
         out.y = round3(localState.y);
         out.z = round3(localState.z);
         out.yaw = round3(localState.yaw);
+        out.aimPitch = round3(localState.aimPitch ?? 0);
+        out.aimYawOffset = round3(localState.aimYawOffset ?? 0);
         out.speed = round3(localState.speed);
         out.grounded = localState.grounded;
         out.seated = localState.seated;
         out.swimming = localState.swimming;
+        out.dancing = Boolean(localState.dancing);
         out.inVehicle = localState.inVehicle;
         out.spacesuit = localState.spacesuit;
         out.outfitId = localState.outfitId;
@@ -375,6 +423,8 @@ export class RemotePlayerManager {
         peer.avatar.root.position.set(peer.currentX, peer.currentY, peer.currentZ);
         peer.avatar.root.rotation.set(0, peer.currentYaw, 0);
         const turnRate = dt > 1e-4 ? wrapAngle(peer.currentYaw - prevYaw) / dt : 0;
+        peer.avatar.setAimAngles(peer.currentAimPitch, peer.currentAimYawOffset);
+        peer.avatar.setDancing(peer.dancing, (nowMs * 0.0021) % 1, 0.72);
         peer.avatar.update(dt, peer.speed, peer.grounded, turnRate, peer.seated, peer.swimming);
         peer.nameTagSprite.position.set(peer.currentX, peer.currentY + 2.08, peer.currentZ);
       } else if (drivingCar) {
@@ -405,6 +455,19 @@ export class RemotePlayerManager {
     }
 
     this.minimapMarkers.length = markerCount;
+
+    // 3. Fade active remote bullet tracers (zero allocations)
+    for (let i = 0; i < this.tracerPool.length; i++) {
+      const slot = this.tracerPool[i];
+      if (slot.life <= 0) continue;
+      slot.life -= dt;
+      if (slot.life <= 0) {
+        slot.life = 0;
+        slot.line.visible = false;
+      } else {
+        slot.material.opacity = (slot.life / REMOTE_TRACER_DURATION) * 0.92;
+      }
+    }
   }
 
   public getRemoteVehicles(): readonly NetVehicleState[] {
@@ -418,6 +481,13 @@ export class RemotePlayerManager {
   public dispose(): void {
     this.client.dispose();
     this.clearAllPeers();
+    for (let i = 0; i < this.tracerPool.length; i++) {
+      const slot = this.tracerPool[i];
+      this.root.remove(slot.line);
+      slot.line.geometry.dispose();
+      slot.material.dispose();
+    }
+    this.tracerPool.length = 0;
     this.root.parent?.remove(this.root);
   }
 
@@ -433,6 +503,8 @@ export class RemotePlayerManager {
     y: number,
     z: number,
     yaw: number,
+    aimPitch: number,
+    aimYawOffset: number,
     speed: number,
     steerAngle: number,
     crankAngle: number,
@@ -478,6 +550,8 @@ export class RemotePlayerManager {
     slot.y = y;
     slot.z = z;
     slot.yaw = yaw;
+    slot.aimPitch = aimPitch;
+    slot.aimYawOffset = aimYawOffset;
     slot.speed = speed;
     slot.steerAngle = steerAngle;
     slot.crankAngle = crankAngle;
@@ -494,6 +568,8 @@ export class RemotePlayerManager {
       peer.currentY = first.y;
       peer.currentZ = first.z;
       peer.currentYaw = first.yaw;
+      peer.currentAimPitch = first.aimPitch;
+      peer.currentAimYawOffset = first.aimYawOffset;
       peer.speed = first.speed;
       peer.currentSteer = first.steerAngle;
       peer.currentCrank = first.crankAngle;
@@ -520,6 +596,8 @@ export class RemotePlayerManager {
         peer.currentYaw = last.yaw;
       }
       peer.speed = last.speed;
+      peer.currentAimPitch = last.aimPitch;
+      peer.currentAimYawOffset = last.aimYawOffset;
       peer.currentSteer = last.steerAngle;
       peer.currentCrank = last.crankAngle;
       peer.currentLean = last.bikeLean;
@@ -537,6 +615,8 @@ export class RemotePlayerManager {
         peer.currentY = a.y + (b.y - a.y) * alpha;
         peer.currentZ = a.z + (b.z - a.z) * alpha;
         peer.currentYaw = wrapAngle(a.yaw + wrapAngle(b.yaw - a.yaw) * alpha);
+        peer.currentAimPitch = a.aimPitch + (b.aimPitch - a.aimPitch) * alpha;
+        peer.currentAimYawOffset = a.aimYawOffset + (b.aimYawOffset - a.aimYawOffset) * alpha;
         peer.speed = a.speed + (b.speed - a.speed) * alpha;
         peer.currentSteer = a.steerAngle + (b.steerAngle - a.steerAngle) * alpha;
         peer.currentCrank = a.crankAngle + (b.crankAngle - a.crankAngle) * alpha;
@@ -605,6 +685,8 @@ export class RemotePlayerManager {
             y: initY,
             z: initZ,
             yaw: initYaw,
+            aimPitch: 0,
+            aimYawOffset: 0,
             speed: 0,
             steerAngle: 0,
             crankAngle: 0,
@@ -631,6 +713,7 @@ export class RemotePlayerManager {
           grounded: state.grounded,
           seated: state.seated,
           swimming: state.swimming,
+          dancing: Boolean(state.dancing),
           inVehicle: state.inVehicle,
           hasVehicle: Boolean(state.vehicle),
           vehicleState: initialVehicle,
@@ -640,6 +723,8 @@ export class RemotePlayerManager {
           currentY: initY,
           currentZ: initZ,
           currentYaw: initYaw,
+          currentAimPitch: state.aimPitch ?? 0,
+          currentAimYawOffset: state.aimYawOffset ?? 0,
           currentSteer: state.vehicle ? state.vehicle.steerAngle : 0,
           currentCrank: state.vehicle ? state.vehicle.crankAngle : 0,
           currentLean: state.vehicle ? state.vehicle.bikeLean : 0,
@@ -652,6 +737,8 @@ export class RemotePlayerManager {
           initY,
           initZ,
           initYaw,
+          peer.currentAimPitch,
+          peer.currentAimYawOffset,
           peer.speed,
           peer.currentSteer,
           peer.currentCrank,
@@ -696,6 +783,8 @@ export class RemotePlayerManager {
         src.y,
         src.z,
         src.yaw,
+        0,
+        0,
         src.speed,
         src.steerAngle,
         src.crankAngle,
@@ -712,6 +801,8 @@ export class RemotePlayerManager {
         state.y,
         state.z,
         state.yaw,
+        typeof state.aimPitch === 'number' ? state.aimPitch : 0,
+        typeof state.aimYawOffset === 'number' ? state.aimYawOffset : 0,
         state.speed,
         0,
         0,
@@ -721,6 +812,7 @@ export class RemotePlayerManager {
     peer.grounded = state.grounded;
     peer.seated = state.seated;
     peer.swimming = state.swimming;
+    peer.dancing = Boolean(state.dancing);
     peer.inVehicle = state.inVehicle;
     peer.era = state.era;
 
@@ -747,14 +839,59 @@ export class RemotePlayerManager {
     }
   }
 
-  private applyPeerEvent(peerId: string, kind: NetPlayerEventKind): void {
+  private spawnRemoteTracer(
+    ox: number,
+    oy: number,
+    oz: number,
+    ex: number,
+    ey: number,
+    ez: number
+  ): void {
+    const slot = this.tracerPool[this.tracerCursor];
+    this.tracerCursor = (this.tracerCursor + 1) % this.tracerPool.length;
+    slot.positions[0] = ox;
+    slot.positions[1] = oy;
+    slot.positions[2] = oz;
+    slot.positions[3] = ex;
+    slot.positions[4] = ey;
+    slot.positions[5] = ez;
+    const attr = slot.line.geometry.getAttribute('position') as THREE.BufferAttribute;
+    attr.needsUpdate = true;
+    slot.life = REMOTE_TRACER_DURATION;
+    slot.material.opacity = 0.92;
+    slot.line.visible = true;
+  }
+
+  private applyPeerEvent(
+    peerId: string,
+    kind: NetPlayerEventKind,
+    data?: NetPlayerEventData
+  ): void {
     const peer = this.peers.get(peerId);
     if (!peer) return;
     if (kind === 'attack') {
       peer.avatar.triggerAttack();
+      if (
+        data &&
+        typeof data.ex === 'number' &&
+        typeof data.ey === 'number' &&
+        typeof data.ez === 'number'
+      ) {
+        // Always start the tracer directly at the remote avatar's rendered weapon muzzle
+        peer.avatar.getMuzzleWorldPosition(this.remoteMuzzleTmp);
+        this.spawnRemoteTracer(
+          this.remoteMuzzleTmp.x,
+          this.remoteMuzzleTmp.y,
+          this.remoteMuzzleTmp.z,
+          data.ex,
+          data.ey,
+          data.ez
+        );
+      }
     } else if (kind === 'fire_burp') {
       peer.avatar.triggerFireBurp();
     }
+    this.hooks.onPeerAction?.(peer.name, kind, data);
   }
 
   private removePeer(peerId: string): RemotePeerEntry | null {

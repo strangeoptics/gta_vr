@@ -53,6 +53,7 @@ import { PoliceSystem } from './police/PoliceSystem';
 import { CarExportController } from './world/harbor/CarExportController';
 import { PayNSprayController } from './world/paynspray/PayNSprayController';
 import { RemotePlayerManager } from './net/RemotePlayerManager';
+import { MultiplayerChat } from './net/MultiplayerChat';
 import type { NetPlayerState, NetVehicleState } from './net/MultiplayerTypes';
 
 function setupRendererAndPostFx(
@@ -499,9 +500,45 @@ function bootstrap(): () => void {
   });
   gameplayEvents.bindWorldHooks(hookRouter);
 
+  let suppressNextPointerUnlockPause = false;
+  const mpChat = new MultiplayerChat({
+    onSend: (text) => {
+      const senderName = session.getActiveProfile().name;
+      mpChat.appendMessage(senderName, text, true);
+      remotePlayers.sendChat(senderName, text);
+      audio.playUiClick();
+    },
+    onOpenChange: (open) => {
+      if (open) {
+        inputController.clearHeldInputs();
+        if (document.pointerLockElement === canvas) {
+          suppressNextPointerUnlockPause = true;
+          document.exitPointerLock();
+        }
+      } else if (!menus.isPaused() && !vrRef?.isPresenting() && document.pointerLockElement !== canvas) {
+        canvas.requestPointerLock();
+      }
+    },
+  });
+
   const remotePlayers = new RemotePlayerManager(scene, {
     onToast: showToast,
     onTrafficSnapshot: (cars) => vehicles.applyRemoteTrafficSnapshot(cars),
+    onChatMessage: (msg) => {
+      mpChat.appendMessage(msg.name, msg.text, false);
+      audio.playUiClick();
+    },
+    onPeerAction: (_peerName, kind, data) => {
+      if (kind === 'attack' && data?.weaponId) {
+        audio.playWeaponFire(data.weaponId);
+      } else if (kind === 'bike_bell') {
+        audio.playBikeBell();
+      } else if (kind === 'kitt_boost') {
+        audio.playKittTurboBoost();
+      } else if (kind === 'fire_burp') {
+        audio.playFireBurp();
+      }
+    },
   });
   const localNetVehicleScratch: NetVehicleState = {
     id: '',
@@ -657,6 +694,20 @@ function bootstrap(): () => void {
     if (result === 'fired') {
       player.avatar.triggerAttack();
       audio.playWeaponFire(wId);
+      if (wDef.isMelee) {
+        remotePlayers.sendLocalEvent('attack', { weaponId: wId });
+      } else {
+        const netShotDist = weaponCombat.getLastShotRay(shotOriginTmp, shotDirTmp);
+        remotePlayers.sendLocalEvent('attack', {
+          weaponId: wId,
+          ox: Math.round(shotOriginTmp.x * 100) / 100,
+          oy: Math.round(shotOriginTmp.y * 100) / 100,
+          oz: Math.round(shotOriginTmp.z * 100) / 100,
+          ex: Math.round((shotOriginTmp.x + shotDirTmp.x * netShotDist) * 100) / 100,
+          ey: Math.round((shotOriginTmp.y + shotDirTmp.y * netShotDist) * 100) / 100,
+          ez: Math.round((shotOriginTmp.z + shotDirTmp.z * netShotDist) * 100) / 100,
+        });
+      }
       if (inVr) {
         vrHaptics.playWeaponRecoil(wId, Boolean(vrWeaponsRef?.isTwoHanded()));
       }
@@ -729,7 +780,13 @@ function bootstrap(): () => void {
       audio.playUiClick();
     },
     getSafeSpaceMode: () => menus.getSafeSpaceMode(),
-    onPointerLockChange: (locked) => menus.handlePointerLockChange(locked),
+    onPointerLockChange: (locked) => {
+      if (!locked && (suppressNextPointerUnlockPause || mpChat.isOpen())) {
+        suppressNextPointerUnlockPause = false;
+        return;
+      }
+      menus.handlePointerLockChange(locked);
+    },
     onBeforeUnload: () => {
       if (menus.hasStarted()) persistCurrentPlayer(false);
     },
@@ -757,6 +814,12 @@ function bootstrap(): () => void {
         audio.playUiClick();
       }
     },
+    onOpenChat: () => {
+      if (!vr.isPresenting() && remotePlayers.getStatusSnapshot().status === 'connected') {
+        mpChat.open();
+      }
+    },
+    isChatOpen: () => mpChat.isOpen(),
   });
 
   const syncDesktopViewport = (): void => {
@@ -1973,10 +2036,13 @@ function bootstrap(): () => void {
     localNetStateScratch.y = focusPos.y;
     localNetStateScratch.z = focusPos.z;
     localNetStateScratch.yaw = inVr ? vr.getHeadWorldYaw() + Math.PI : player.avatar.root.rotation.y;
+    localNetStateScratch.aimPitch = player.avatar.getAimPitch();
+    localNetStateScratch.aimYawOffset = player.avatar.getAimYawOffset();
     localNetStateScratch.speed = isPilotingAny ? 0 : Math.hypot(player.body.vx, player.body.vz);
     localNetStateScratch.grounded = player.body.grounded;
     localNetStateScratch.seated = player.isSeated();
     localNetStateScratch.swimming = player.isSwimming();
+    localNetStateScratch.dancing = Boolean(world.nightclub?.isDancing());
     localNetStateScratch.inVehicle = isPilotingAny || vehicles.isPassenger();
     if (activeCar) {
       localNetVehicleScratch.id = activeCar.id;
@@ -2262,6 +2328,7 @@ function bootstrap(): () => void {
     kittAi.dispose();
     worldVoices.dispose();
     remotePlayers.dispose();
+    mpChat.dispose();
   };
 }
 
