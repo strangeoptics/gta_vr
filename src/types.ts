@@ -254,6 +254,7 @@ export interface SupermarketCheckoutHandle {
 export interface RagdollNpc {
   readonly rig: CharacterRig;
   ragdollActive: boolean;
+  fleeing?: boolean;
   ragdollTimer: number;
   ragdollSettled: boolean;
   /** Center-of-mass (pelvis) world position & linear/angular velocity. */
@@ -354,6 +355,19 @@ export interface MinimapVesselMarker {
   kind: VesselKind;
 }
 
+export interface BazookaStaffDoorHandle {
+  readonly doorX: number;
+  readonly doorY: number;
+  readonly doorZ: number;
+  isClosed(): boolean;
+  countBracingProps(grabbables: readonly GrabbableProp[]): number;
+  applyZombieDoorPush(
+    pushingZombieCount: number,
+    grabbables: readonly GrabbableProp[],
+    dt: number
+  ): 'idle' | 'blocked' | 'rattling' | 'forced_open';
+}
+
 export interface World {
   readonly colliders: AABB[];
   readonly solidVehicleColliders: AABB[];
@@ -374,6 +388,7 @@ export interface World {
   readonly gym?: MuscleBeachHandle | null;
   readonly fishing?: PalmPierFishingHandle | null;
   readonly bazookaCooking: BazookaCookingService | null;
+  readonly bazookaStaffDoor?: BazookaStaffDoorHandle | null;
   readonly hederaElevatorButtons?: readonly PhysicalElevatorButton[];
   readonly cliffVillaSafe?: CliffVillaSafeHandle | null;
   readonly petShopInteractive?: PetShopInteractiveHandle | null;

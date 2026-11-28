@@ -59,6 +59,7 @@ export interface CharacterRig {
 
 export interface AnimatedCharacter {
   readonly root: THREE.Group;
+  readonly rig?: CharacterRig;
   update(elapsed: number): void;
 }
 
@@ -904,6 +905,7 @@ interface SharedBaseNpcGeometries {
 
         return {
           root: rig.root,
+          rig,
           update(elapsed: number): void {
             if (!rig.shouldAnimateJoints) return;
             const t = elapsed + phase;

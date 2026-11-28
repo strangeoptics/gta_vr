@@ -1722,6 +1722,7 @@ export function buildWorld(
         worldMeshes,
         interactables,
         grabbables,
+        ragdollNpcs,
         cameraZones,
         zoneVolumes,
         shopHooks: config.shopHooks,
@@ -2063,6 +2064,18 @@ export function buildWorld(
     });
   }
 
+  if (storefrontBlock?.bazookaBackroomGroup) {
+    portalCuller.registerZone({
+      id: 'bazooka-backroom',
+      group: storefrontBlock.bazookaBackroomGroup,
+      shouldShow: (p) => {
+        const dx = p.x - 91.5;
+        const dz = p.z - 23.0;
+        return dx * dx + dz * dz <= 36 * 36;
+      },
+    });
+  }
+
   if (storefrontBlock?.petShopInteriorGroup) {
     portalCuller.registerZone({
       id: 'ny-petshop',
@@ -2286,6 +2299,7 @@ export function buildWorld(
     gym: muscleBeachGym,
     fishing: palmPierFishing,
     bazookaCooking,
+    bazookaStaffDoor: storefrontBlock?.bazookaStaffDoor ?? null,
     hederaElevatorButtons: hederaHotel?.elevatorButtons ?? [],
     cliffVillaSafe: cliffCoast.wallSafe,
     petShopInteractive: storefrontBlock?.petShopInteractive ?? null,

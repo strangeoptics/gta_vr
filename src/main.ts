@@ -282,6 +282,7 @@ function bootstrap(): () => void {
     onDistantSiren: (kind, distNorm) => audio.playDistantEmergencySiren(kind, distNorm),
     onZombieGroan: (distance, heavy) => audio.playZombieGroan(distance, heavy),
     onZombieScream: (distance) => audio.playZombieScream(distance),
+    onNpcPanicScream: (distance, highVoice) => audio.playNpcPanicScream(distance, highVoice),
     onZombieAcidSpit: (distance) => audio.playZombieAcidSpit(distance),
     onZombieHitSound: (headshot) => audio.playZombieHit(headshot),
     onDefenseHorn: (victory) => audio.playDefenseHorn(victory),

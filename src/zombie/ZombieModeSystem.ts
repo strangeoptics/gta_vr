@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { wrapAngle } from '../engine/mathUtils';
 import { movePlayerCylinder, type CylinderBody } from '../engine/Physics';
 import type { MovingVehicleHitbox } from '../engine/RagdollSystem';
-import type { AABB, TimeEra, World } from '../types';
+import type { AABB, RagdollNpc, TimeEra, World } from '../types';
 import type { CharacterRig } from '../world/kit/CharacterFactory';
-import { CITY_MAX_X, CITY_MAX_Z, CITY_MIN_X, CITY_MIN_Z } from '../world/CityLayout';
+import { ROAD_CENTERS_X, ROAD_CENTERS_Z } from '../world/CityLayout';
 import { AmbulanceTraffic } from './AmbulanceTraffic';
 import {
   animateZombieRig,
@@ -40,6 +40,7 @@ export interface ZombieModeCallbacks {
   onDistantSiren: (kind: 'ambulance' | 'wail', distanceNorm: number) => void;
   onZombieGroan: (distance: number, heavy: boolean) => void;
   onZombieScream: (distance: number) => void;
+  onNpcPanicScream?: (distance: number, highVoice: boolean) => void;
   onZombieAcidSpit: (distance: number) => void;
   onZombieHitSound: (headshot: boolean) => void;
   onDefenseHorn: (victory: boolean) => void;
@@ -128,7 +129,8 @@ export class ZombieModeSystem {
   private phase: ZombiePhase = 0;
   private phaseMode: ZombiePhaseMode = 'auto';
   private outbreakElapsed = 0;
-  private spawnTimer = 2.0;
+  private spawnTimer = 0.5;
+  private pendingInitialBurst = 0;
   private distantSirenTimer = 10.0;
   private kills = 0;
   private downedTimer = 0;
@@ -139,6 +141,24 @@ export class ZombieModeSystem {
   private readonly colliderScratch: AABB[] = [];
   private readonly minimapMarkers: MinimapZombieMarker[] = [];
   private readonly netSeenScratch = new Uint8Array(MAX_ZOMBIES);
+  private readonly npcFleeTimers: number[] = [];
+  private readonly npcScreamCooldowns: number[] = [];
+  private readonly npcFleePhases: number[] = [];
+  private readonly npcFleeDirX: number[] = [];
+  private readonly npcFleeDirZ: number[] = [];
+  private readonly npcFleeBodyScratch: CylinderBody = {
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    radius: 0.36,
+    height: 1.75,
+    grounded: true,
+  };
+  private lastWorldNpcsRef: readonly RagdollNpc[] | null = null;
+  private globalNpcScreamCooldown = 0;
   private readonly allyTargetScratch = {
     x: 0,
     z: 0,
@@ -262,7 +282,7 @@ export class ZombieModeSystem {
       this.outbreakElapsed = 0;
       this.kills = 0;
       this.downedTimer = 0;
-      this.spawnTimer = 1.5;
+      this.spawnTimer = 0.25;
       this.distantSirenTimer = 5.0;
       this.perception.reset();
       this.root.visible = this.lastEra === '1986';
@@ -275,6 +295,11 @@ export class ZombieModeSystem {
 
   public setPhaseMode(mode: ZombiePhaseMode): void {
     this.phaseMode = mode;
+    if (mode !== 'auto' && !this.enabled) {
+      // Clicking Phase 1-4 in DevPanel auto-activates Zombie Mode immediately
+      this.setEnabled(true);
+      return;
+    }
     if (!this.enabled) return;
     if (mode !== 'auto') {
       this.applyPhase(mode, true);
@@ -322,6 +347,12 @@ export class ZombieModeSystem {
       this.acidPuddles[i].active = false;
       this.acidPuddles[i].mesh.visible = false;
     }
+    if (this.lastWorldNpcsRef) {
+      for (let i = 0; i < this.lastWorldNpcsRef.length; i++) {
+        this.lastWorldNpcsRef[i].fleeing = false;
+      }
+    }
+    this.npcFleeTimers.fill(0);
     this.callbacks.onPhaseChanged(0, 'Inaktiv', null);
   }
 
@@ -541,6 +572,7 @@ export class ZombieModeSystem {
     this.updatePhaseAndSirens(dt, isHostOrOffline);
     this.updateSpawning(elapsed, dt, world, playerPos, isHostOrOffline, hasRemotePeers);
     this.updateZombies(dt, world, playerPos, playerInVehicle, isNight, isHostOrOffline);
+    this.updateNpcPanicFlee(dt, world, playerPos);
     this.updateAcidHazards(dt, world, playerPos);
   }
 
@@ -554,6 +586,8 @@ export class ZombieModeSystem {
       return;
     }
     this.ambulances.setCounts(cfg.ambulanceCount, cfg.parkedAmbulanceCount);
+    this.pendingInitialBurst = Math.max(this.pendingInitialBurst, Math.min(6, cfg.maxActiveZombies));
+    this.spawnTimer = Math.min(this.spawnTimer, 0.25);
     this.callbacks.onPhaseChanged(nextPhase, cfg.title, announce ? cfg.toastMessage : null);
   }
 
@@ -591,11 +625,9 @@ export class ZombieModeSystem {
     dt: number,
     world: World,
     playerPos: THREE.Vector3,
-    isHostOrOffline: boolean,
+    _isHostOrOffline: boolean,
     hasRemotePeers: boolean
   ): void {
-    if (!isHostOrOffline) return;
-
     // 1) Co-op Defense Wave Spawner
     if (this.defense.isActive()) {
       let aliveDefense = 0;
@@ -625,22 +657,101 @@ export class ZombieModeSystem {
     for (let i = 0; i < this.zombies.length; i++) {
       if (this.zombies[i].active) activeCount++;
     }
-    if (activeCount >= cfg.maxActiveZombies) return;
+    if (activeCount >= cfg.maxActiveZombies) {
+      this.pendingInitialBurst = 0;
+      return;
+    }
+
+    if (this.pendingInitialBurst > 0) {
+      const spawnsNow = Math.min(this.pendingInitialBurst, cfg.maxActiveZombies - activeCount);
+      for (let b = 0; b < spawnsNow; b++) {
+        const archetype = pickWeightedArchetype(cfg.weights);
+        if (this.trySpawnNearPlayer(archetype, playerPos, world)) {
+          this.pendingInitialBurst--;
+        }
+      }
+      this.spawnTimer = cfg.spawnIntervalSec * 0.6;
+      return;
+    }
 
     this.spawnTimer -= dt;
     if (this.spawnTimer > 0) return;
     this.spawnTimer = cfg.spawnIntervalSec;
 
     const archetype = pickWeightedArchetype(cfg.weights);
-    // Spawn in a ring 28..64 m around the player, clamped to city/beach
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 28 + Math.random() * 34;
-    const sx = Math.max(CITY_MIN_X + 6, Math.min(182, playerPos.x + Math.cos(angle) * dist));
-    const sz = Math.max(CITY_MIN_Z + 6, Math.min(CITY_MAX_Z + 90, playerPos.z + Math.sin(angle) * dist));
-    const sy = world.getGroundHeight(sx, sz);
-    if (sy < -0.5) return; // Don't spawn in ocean water
+    this.trySpawnNearPlayer(archetype, playerPos, world);
+  }
 
-    this.spawnZombie(archetype, sx, sy, sz, false, world);
+  /**
+   * Finds an unobstructed outdoor spawn position (14..34 m around player, never inside
+   * a building collider or deep ocean water), with a guaranteed nearest-road fallback.
+   */
+  private trySpawnNearPlayer(
+    archetype: ZombieArchetypeId,
+    playerPos: THREE.Vector3,
+    world: World
+  ): boolean {
+    const minX = world.bounds.minX + 4;
+    const maxX = Math.min(188, world.bounds.maxX - 4);
+    const minZ = world.bounds.minZ + 4;
+    const maxZ = world.bounds.maxZ - 4;
+
+    const isClear = (sx: number, sy: number, sz: number): boolean => {
+      if (sy < -0.35) return false;
+      const nearby = world.queryColliders(sx - 0.85, sx + 0.85, sz - 0.85, sz + 0.85, this.colliderScratch);
+      for (let c = 0; c < nearby.length; c++) {
+        const box = nearby[c];
+        if (sy + 0.35 < box.maxY && sy + 1.75 > box.minY) {
+          if (sx + 0.65 > box.minX && sx - 0.65 < box.maxX && sz + 0.65 > box.minZ && sz - 0.65 < box.maxZ) {
+            return false;
+          }
+        }
+      }
+      return true;
+    };
+
+    // 1) Try random open spots in a visible 14..34 m ring around the player
+    for (let attempt = 0; attempt < 14; attempt++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 14 + Math.random() * 20;
+      const sx = Math.max(minX, Math.min(maxX, playerPos.x + Math.cos(angle) * dist));
+      const sz = Math.max(minZ, Math.min(maxZ, playerPos.z + Math.sin(angle) * dist));
+      const sy = world.getGroundHeight(sx, sz, 0.25);
+      if (isClear(sx, sy, sz)) {
+        return this.spawnZombie(archetype, sx, sy, sz, false, world, playerPos);
+      }
+    }
+
+    // 2) Guaranteed fallback: snap onto the nearest 20 m-wide city street near the player
+    let bestRoadX: number = ROAD_CENTERS_X[2]; // Ocean Drive default
+    let bestDx = Infinity;
+    for (let i = 0; i < ROAD_CENTERS_X.length; i++) {
+      const d = Math.abs(playerPos.x - ROAD_CENTERS_X[i]);
+      if (d < bestDx) {
+        bestDx = d;
+        bestRoadX = ROAD_CENTERS_X[i];
+      }
+    }
+    let bestRoadZ: number = ROAD_CENTERS_Z[1]; // Sunset Blvd default
+    let bestDz = Infinity;
+    for (let i = 0; i < ROAD_CENTERS_Z.length; i++) {
+      const d = Math.abs(playerPos.z - ROAD_CENTERS_Z[i]);
+      if (d < bestDz) {
+        bestDz = d;
+        bestRoadZ = ROAD_CENTERS_Z[i];
+      }
+    }
+
+    const offsetSign = Math.random() < 0.5 ? 1 : -1;
+    const roadOffset = offsetSign * (16 + Math.random() * 14);
+    const rx = bestDx <= bestDz
+      ? bestRoadX + (Math.random() - 0.5) * 10
+      : Math.max(minX, Math.min(maxX, playerPos.x + roadOffset));
+    const rz = bestDx <= bestDz
+      ? Math.max(minZ, Math.min(maxZ, playerPos.z + roadOffset))
+      : bestRoadZ + (Math.random() - 0.5) * 10;
+    const ry = Math.max(0, world.getGroundHeight(rx, rz, 0.25));
+    return this.spawnZombie(archetype, rx, ry, rz, false, world, playerPos);
   }
 
   private spawnZombie(
@@ -649,7 +760,8 @@ export class ZombieModeSystem {
     y: number,
     z: number,
     isDefenseWave: boolean,
-    world: World
+    world: World,
+    playerPos?: THREE.Vector3
   ): boolean {
     let slot: ZombieAgent | null = null;
     for (let i = 0; i < this.zombies.length; i++) {
@@ -691,9 +803,18 @@ export class ZombieModeSystem {
     slot.screamAnim = 0;
     slot.deathTimer = 0;
     slot.hasSeenTarget = isDefenseWave;
-    slot.targetX = x;
-    slot.targetY = groundY;
-    slot.targetZ = z;
+    if (!isDefenseWave && playerPos && this.phase >= 2) {
+      // Gently draw newly spawned Phase 2+ zombies onto the street near the player
+      slot.state = 'investigate';
+      slot.targetX = playerPos.x + (Math.random() - 0.5) * 14;
+      slot.targetY = playerPos.y;
+      slot.targetZ = playerPos.z + (Math.random() - 0.5) * 14;
+      slot.yaw = Math.atan2(slot.targetX - x, slot.targetZ - z);
+    } else {
+      slot.targetX = x;
+      slot.targetY = groundY;
+      slot.targetZ = z;
+    }
 
     slot.rig.root.position.set(x, groundY, z);
     slot.rig.root.rotation.set(0, slot.yaw, 0);
@@ -711,6 +832,15 @@ export class ZombieModeSystem {
   ): void {
     const defenseActive = this.defense.isActive();
     const defenseSpec = defenseActive ? this.defense.getSiteSpec() : null;
+    const bazookaDoor = world.bazookaStaffDoor ?? null;
+    const bazookaDoorClosed = Boolean(bazookaDoor && bazookaDoor.isClosed());
+    const playerInBazooka =
+      playerPos.x >= 86.0 &&
+      playerPos.x <= 99.6 &&
+      playerPos.z >= 15.8 &&
+      playerPos.z <= 30.2 &&
+      playerPos.y <= 4.5;
+    let bazookaDoorPushers = 0;
 
     for (let i = 0; i < this.zombies.length; i++) {
       const z = this.zombies[i];
@@ -838,6 +968,31 @@ export class ZombieModeSystem {
       }
 
       // 3) Movement & Attack resolution
+      // If player is sheltered inside Bazooka Imbiss with a closed staff door, route outside zombies to the staff door!
+      if (bazookaDoor && bazookaDoorClosed && playerInBazooka && z.state === 'chase') {
+        const zInsideBazooka =
+          z.body.x >= 86.2 && z.body.x <= 99.5 && z.body.z >= 16.2 && z.body.z <= 30.0;
+        if (!zInsideBazooka) {
+          z.targetX = bazookaDoor.doorX;
+          z.targetY = bazookaDoor.doorY;
+          z.targetZ = bazookaDoor.doorZ - 0.65;
+          const distDoor = Math.hypot(z.body.x - bazookaDoor.doorX, z.body.z - bazookaDoor.doorZ);
+          if (distDoor <= 2.9) {
+            bazookaDoorPushers++;
+            z.yaw = Math.atan2(bazookaDoor.doorX - z.body.x, bazookaDoor.doorZ - z.body.z);
+            z.rig.root.rotation.y = z.yaw;
+            if (z.attackCooldown <= 0) {
+              z.attackCooldown = spec.attackCooldown;
+              z.attackAnim = 1.0;
+            }
+            if (z.rig.shouldAnimateJoints) {
+              animateZombieRig(z.rig, z.archetype, z.walkPhase, 0, z.attackAnim, 0, z.screamAnim);
+            }
+            continue;
+          }
+        }
+      }
+
       let moveSpeed = 0;
       const toTargetX = z.targetX - z.body.x;
       const toTargetZ = z.targetZ - z.body.z;
@@ -848,8 +1003,14 @@ export class ZombieModeSystem {
         if (z.wanderTimer <= 0 || targetDist < 1.5) {
           z.wanderTimer = 3.5 + Math.random() * 4.5;
           const a = Math.random() * Math.PI * 2;
-          z.targetX = Math.max(CITY_MIN_X + 6, Math.min(CITY_MAX_X + 45, z.body.x + Math.cos(a) * 14));
-          z.targetZ = Math.max(CITY_MIN_Z + 6, Math.min(CITY_MAX_Z + 45, z.body.z + Math.sin(a) * 14));
+          z.targetX = Math.max(
+            world.bounds.minX + 6,
+            Math.min(Math.min(188, world.bounds.maxX - 6), z.body.x + Math.cos(a) * 14)
+          );
+          z.targetZ = Math.max(
+            world.bounds.minZ + 6,
+            Math.min(world.bounds.maxZ - 6, z.body.z + Math.sin(a) * 14)
+          );
         }
         moveSpeed = spec.walkSpeed;
       } else if (z.state === 'investigate') {
@@ -918,6 +1079,145 @@ export class ZombieModeSystem {
           0,
           z.screamAnim
         );
+      }
+    }
+
+    // Apply combined zombie door-push pressure against Bazooka staff door (1 + braced props required)
+    if (bazookaDoor) {
+      const doorRes = bazookaDoor.applyZombieDoorPush(bazookaDoorPushers, world.grabbables, dt);
+      if (doorRes === 'forced_open') {
+        this.callbacks.onZombieHitSound(false);
+      }
+    }
+  }
+
+  /**
+   * Makes ambient pedestrian NPCs panic, scream, and sprint away whenever a zombie
+   * comes within 11.5 m. Zero per-frame allocations & LOD-guarded limb animation.
+   */
+  private updateNpcPanicFlee(dt: number, world: World, playerPos: THREE.Vector3): void {
+    const npcs = world.ragdollNpcs;
+    this.lastWorldNpcsRef = npcs;
+    if (npcs.length === 0) return;
+
+    if (this.globalNpcScreamCooldown > 0) {
+      this.globalNpcScreamCooldown = Math.max(0, this.globalNpcScreamCooldown - dt);
+    }
+
+    // Grow parallel state arrays lazily once
+    while (this.npcFleeTimers.length < npcs.length) {
+      this.npcFleeTimers.push(0);
+      this.npcScreamCooldowns.push(0);
+      this.npcFleePhases.push(Math.random() * Math.PI * 2);
+      this.npcFleeDirX.push(0);
+      this.npcFleeDirZ.push(1);
+    }
+
+    const panicRadiusSq = 11.5 * 11.5;
+
+    for (let i = 0; i < npcs.length; i++) {
+      const npc = npcs[i];
+      if (npc.ragdollActive || !npc.rig.root.visible) {
+        if (npc.fleeing) npc.fleeing = false;
+        continue;
+      }
+
+      if (this.npcScreamCooldowns[i] > 0) {
+        this.npcScreamCooldowns[i] = Math.max(0, this.npcScreamCooldowns[i] - dt);
+      }
+
+      const nx = npc.rig.root.position.x;
+      const ny = npc.rig.root.position.y;
+      const nz = npc.rig.root.position.z;
+
+      // Check closest living zombie
+      let closestDistSq = panicRadiusSq;
+      let threatX = 0;
+      let threatZ = 0;
+      let threatened = false;
+
+      for (let zIdx = 0; zIdx < this.zombies.length; zIdx++) {
+        const z = this.zombies[zIdx];
+        if (!z.active || z.state === 'dead') continue;
+        const dx = nx - z.body.x;
+        const dz = nz - z.body.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < closestDistSq && Math.abs(ny - z.body.y) < 3.0) {
+          closestDistSq = dSq;
+          threatX = z.body.x;
+          threatZ = z.body.z;
+          threatened = true;
+        }
+      }
+
+      if (threatened) {
+        const wasFleeing = Boolean(npc.fleeing);
+        npc.fleeing = true;
+        this.npcFleeTimers[i] = 7.5;
+        const dx = nx - threatX;
+        const dz = nz - threatZ;
+        const len = Math.hypot(dx, dz) || 1;
+        this.npcFleeDirX[i] = dx / len;
+        this.npcFleeDirZ[i] = dz / len;
+
+        // Scream in terror when first spotting a zombie (or periodically while chased)
+        if ((!wasFleeing || this.npcScreamCooldowns[i] <= 0) && this.globalNpcScreamCooldown <= 0) {
+          this.npcScreamCooldowns[i] = 4.5 + Math.random() * 3.5;
+          this.globalNpcScreamCooldown = 0.85;
+          const distPlayer = Math.hypot(nx - playerPos.x, nz - playerPos.z);
+          this.callbacks.onNpcPanicScream?.(distPlayer, i % 2 === 0);
+          // Screaming pedestrian also creates a noise impulse that draws nearby zombies
+          this.perception.emitNoise(nx, ny, nz, 26, 6, false);
+        }
+      }
+
+      if (this.npcFleeTimers[i] > 0) {
+        this.npcFleeTimers[i] -= dt;
+        if (this.npcFleeTimers[i] <= 0) {
+          npc.fleeing = false;
+          continue;
+        }
+
+        const fleeSpeed = 4.9;
+        const body = this.npcFleeBodyScratch;
+        body.x = nx;
+        body.y = ny;
+        body.z = nz;
+        body.vx = this.npcFleeDirX[i] * fleeSpeed;
+        body.vz = this.npcFleeDirZ[i] * fleeSpeed;
+
+        const colliders = world.queryColliders(
+          nx - 2.0,
+          nx + 2.0,
+          nz - 2.0,
+          nz + 2.0,
+          this.colliderScratch
+        );
+        movePlayerCylinder(
+          body,
+          dt,
+          colliders,
+          world.bounds,
+          (gx, gz) => world.getGroundHeight(gx, gz, ny)
+        );
+
+        npc.rig.root.position.set(body.x, body.y, body.z);
+        npc.rig.root.rotation.y = Math.atan2(this.npcFleeDirX[i], this.npcFleeDirZ[i]);
+
+        // Panicked sprint animation with arms raised in terror (LOD-guarded)
+        this.npcFleePhases[i] += dt * 13.5;
+        if (npc.rig.shouldAnimateJoints) {
+          const ph = this.npcFleePhases[i];
+          const stride = Math.sin(ph);
+          npc.rig.torso.rotation.x = 0.22;
+          npc.rig.head.rotation.y = Math.sin(ph * 0.6) * 0.35;
+          npc.rig.leftLeg.rotation.x = stride * 0.85;
+          npc.rig.rightLeg.rotation.x = -stride * 0.85;
+          npc.rig.leftArm.rotation.x = -2.45 + Math.sin(ph * 1.4) * 0.35;
+          npc.rig.rightArm.rotation.x = -2.45 - Math.sin(ph * 1.4) * 0.35;
+          npc.rig.leftArm.rotation.z = 0.35;
+          npc.rig.rightArm.rotation.z = -0.35;
+        }
       }
     }
   }

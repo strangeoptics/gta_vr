@@ -3633,4 +3633,37 @@ export class AudioEngine {
       });
     }
   }
+
+  /** Panicked pedestrian scream when fleeing from an approaching zombie. */
+  public playNpcPanicScream(distance: number, highVoice = false): void {
+    if (!this.ctx || !this.masterGain || distance > 48) return;
+    const now = this.ctx.currentTime;
+    const atten = Math.max(0.05, 1 - distance / 48);
+    const startF = highVoice ? 760 + Math.random() * 140 : 440 + Math.random() * 90;
+    const peakF = startF * 1.48;
+    const endF = startF * 0.82;
+
+    this.playTone({
+      type: 'sawtooth',
+      freq: startF,
+      endFreq: peakF,
+      endFreqAt: 0.18,
+      startTime: now,
+      attack: 0.03,
+      peakGain: 0.14 * atten,
+      duration: 0.24,
+      filter: { type: 'bandpass', freq: highVoice ? 1650 : 1050, q: 2.8 },
+    });
+    this.playTone({
+      type: 'sawtooth',
+      freq: peakF,
+      endFreq: endF,
+      endFreqAt: 0.42,
+      startTime: now + 0.19,
+      attack: 0.02,
+      peakGain: 0.12 * atten,
+      duration: 0.46,
+      filter: { type: 'bandpass', freq: highVoice ? 1450 : 920, q: 2.4 },
+    });
+  }
 }

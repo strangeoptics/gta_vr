@@ -1022,7 +1022,7 @@ export function buildBoardwalkLife(ctx: BoardwalkLifeContext): BoardwalkLifeHand
 
           // Animate walking & jogging strollers back and forth along the boardwalk
           for (const w of walkers) {
-            if (w.ragdoll?.ragdollActive || w.rig.lodTier === 2) continue;
+            if (w.ragdoll?.ragdollActive || w.ragdoll?.fleeing || w.rig.lodTier === 2) continue;
             const span = w.maxZ - w.minZ;
             const cycleDuration = (span * 2) / w.speed;
             const tNorm = ((elapsed / cycleDuration) + w.phase) % 1;
@@ -1059,7 +1059,7 @@ export function buildBoardwalkLife(ctx: BoardwalkLifeContext): BoardwalkLifeHand
 
           // Animate static & street-performance NPCs (throttled / skipped by central LOD)
           for (const s of staticNpcs) {
-            if (s.ragdoll?.ragdollActive || !s.rig.shouldAnimateJoints) continue;
+            if (s.ragdoll?.ragdollActive || s.ragdoll?.fleeing || !s.rig.shouldAnimateJoints) continue;
             const t = elapsed + s.phase;
             if (s.mode === 'dancer') {
               const beat = elapsed * 6.4;

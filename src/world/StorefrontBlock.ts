@@ -1,17 +1,20 @@
 import * as THREE from 'three';
 import type {
   AABB,
+  BazookaStaffDoorHandle,
   CameraZoneVolume,
   GrabbableProp,
   PetShopInteractiveHandle,
+  RagdollNpc,
   ShopHooks,
   SupermarketCheckoutHandle,
   WorldInteractable,
   WorldZoneVolume,
 } from '../types';
+import { createRagdollNpc } from '../engine/RagdollSystem';
 import { SIDEWALK_HEIGHT, createSeededRandom } from './CityLayout';
 import { WorldBuilder } from './kit/BuildKit';
-import { createCharacter, type AnimatedCharacter } from './kit/CharacterFactory';
+import { createCharacter, type AnimatedCharacter, type CharacterSpec } from './kit/CharacterFactory';
 import {
   addCurvedAwning,
   addSegmentedExhaustDuct,
@@ -45,6 +48,7 @@ import {
 import type { BazookaCookingService } from './bazooka/BazookaCookingService';
 import type { FishingHooks } from './fishing/FishingCatalog';
 import { buildBazookaKitchen3D, type BazookaKitchenHandle } from './bazooka/BazookaKitchen3D';
+import { buildBazookaBackroom, type BazookaBackroomHandle } from './bazooka/BazookaBackroom';
 import { buildNyPetShop, type NyPetShopHandle } from './petshop/NyPetShop';
 import { buildSupermarket247, type Supermarket247Handle } from './supermarket/Supermarket247';
 
@@ -55,6 +59,7 @@ export interface StorefrontBlockContext {
   worldMeshes: THREE.Object3D[];
   interactables?: WorldInteractable[];
   grabbables?: GrabbableProp[];
+  ragdollNpcs?: RagdollNpc[];
   cameraZones?: CameraZoneVolume[];
   zoneVolumes?: WorldZoneVolume[];
   shopHooks?: ShopHooks;
@@ -75,6 +80,8 @@ export interface StorefrontBlockOptions {
 }
 
 export interface StorefrontBlockHandle {
+  readonly bazookaBackroomGroup: THREE.Group | null;
+  readonly bazookaStaffDoor: BazookaStaffDoorHandle | null;
   readonly petShopInteriorGroup: THREE.Group | null;
   readonly petShopInteractive: PetShopInteractiveHandle | null;
   readonly supermarketInteriorGroup: THREE.Group | null;
@@ -399,8 +406,18 @@ export function buildStorefrontBlock(
   const kit = new WorldBuilder(ctx, 'StorefrontBlock-SE');
   const mats = getSharedMaterials();
   const animatedNeons: Array<{ mat: THREE.MeshStandardMaterial; base: number; phase: number }> = [];
-  const staffNpcs: AnimatedCharacter[] = [];
+  const staffNpcs: Array<{ char: AnimatedCharacter; ragdoll: RagdollNpc | null }> = [];
+  const spawnStorefrontNpc = (spec: CharacterSpec): void => {
+    const char = createCharacter(kit.group, spec);
+    let ragdoll: RagdollNpc | null = null;
+    if (ctx.ragdollNpcs && char.rig) {
+      ragdoll = createRagdollNpc(char.rig);
+      ctx.ragdollNpcs.push(ragdoll);
+    }
+    staffNpcs.push({ char, ragdoll });
+  };
   let bazookaKitchen: BazookaKitchenHandle | null = null;
+  let bazookaBackroom: BazookaBackroomHandle | null = null;
   let nyPetShop: NyPetShopHandle | null = null;
   let supermarket247: Supermarket247Handle | null = null;
 
@@ -478,11 +495,26 @@ export function buildStorefrontBlock(
       cameraBlock: true,
       tag: 'bazooka-rear-core-s',
     });
-    const eastCoreW = kitMinX - petMaxX;
-    kit.placeBoxOn(eastCoreW, lowerH, wZ, petMaxX + eastCoreW * 0.5, baseY, zMid, terracottaMat, {
-      collidePlayer: true,
-      cameraBlock: true,
-      tag: 'bazooka-rear-core-e',
+
+    // Hollow walkable Backroom + Walk-in Freezer ("Bazooka Imbiss — Hinterzimmer & Kühlraum")
+    bazookaBackroom = buildBazookaBackroom({
+      scene: ctx.scene,
+      colliders: ctx.colliders,
+      solidVehicleColliders: ctx.solidVehicleColliders,
+      worldMeshes: ctx.worldMeshes,
+      interactables: ctx.interactables,
+      grabbables: ctx.grabbables,
+      cameraZones: ctx.cameraZones,
+      zoneVolumes: ctx.zoneVolumes,
+      onNotice: (msg) => ctx.shopHooks?.onJobNotice?.(msg),
+      minX: petMaxX,
+      maxX: kitMinX,
+      minZ: z0,
+      maxZ: z1,
+      baseY,
+      lowerH,
+      terracottaMat,
+      kitchenWallMat,
     });
 
     nyPetShop = buildNyPetShop(
@@ -531,12 +563,7 @@ export function buildStorefrontBlock(
       cameraBlock: true,
     });
 
-    // Kitchen back & south divider wall
-    kit.placeBoxOn(0.35, lowerH - 0.2, wZ - 0.4, kitMinX + 0.18, baseY + 0.1, zMid, kitchenWallMat, {
-      castShadow: false,
-      receiveShadow: false,
-      cameraBlock: true,
-    });
+    // Kitchen south divider wall (west divider & doorway to Backroom are built in BazookaBackroom.ts)
     kit.placeBoxOn(6.2, lowerH, 0.45, (kitMinX + frontX) * 0.5, baseY, z1 - 0.225, terracottaMat, {
       collidePlayer: true,
       cameraBlock: true,
@@ -549,11 +576,12 @@ export function buildStorefrontBlock(
     kit.addBox(1.15, 0.56, 6.6, kitMinX + 0.95, baseY + 3.35, z0 + 6.8, mats.chrome, { castShadow: false });
     kit.addBox(0.12, 0.06, 5.4, kitMinX + 1.25, baseY + 3.02, z0 + 6.8, createNeonMaterial(0xff9d3b, 1.45), { castShadow: false });
 
-    // East Front Wall with REAL OPEN SERVING WINDOWS (+X)
+    // East Front Wall with REAL OPEN SERVING WINDOWS (+X) — closed to public (entry only via North staff door)
     const eastWinZ = z0 + 7.2;
     const eastWinW = 8.4;
     kit.placeBoxOn(0.55, lowerH, 3.0, frontX - 0.275, baseY, z0 + 1.5, terracottaMat, { collidePlayer: true, cameraBlock: true });
     kit.placeBoxOn(0.55, lowerH, 2.6, frontX - 0.275, baseY, z1 - 1.3, terracottaMat, { collidePlayer: true, cameraBlock: true });
+
     kit.placeBoxOn(0.55, 1.08, eastWinW, frontX - 0.275, baseY, eastWinZ, terracottaMat, {
       collidePlayer: true,
       cameraBlock: true,
@@ -649,38 +677,36 @@ export function buildStorefrontBlock(
     kit.placeBoxOn(3.8, 0.12, 0.48, frontX - 9.4, baseY + 1.06, z0 - 0.22, mats.chrome, { castShadow: false });
 
     // 2 Organic Animated Bazooka Staff NPCs (positioned clear of North staff door & East burger tray)
-    staffNpcs.push(
-      createCharacter(kit.group, {
-        x: frontX - 1.35,
-        y: baseY + 0.14,
-        z: eastWinZ + 2.4,
-        yaw: Math.PI * 0.5,
-        shirtHex: 0x18191d,
-        accentHex: 0xf5d428,
-        pantsHex: 0x20232a,
-        skinHex: 0xd99e76,
-        hairHex: 0x241812,
-        capHex: 0x18191d,
-        hasApron: true,
-        apronHex: 0xeab308,
-        phase: 0.4,
-      }),
-      createCharacter(kit.group, {
-        x: nWinX + 0.35,
-        y: baseY + 0.14,
-        z: z0 + 1.55,
-        yaw: Math.PI,
-        shirtHex: 0x18191d,
-        accentHex: 0xf5d428,
-        pantsHex: 0x20232a,
-        skinHex: 0xc5855c,
-        hairHex: 0x1c1410,
-        capHex: 0xf5d428,
-        hasApron: true,
-        apronHex: 0x1e2026,
-        phase: 2.1,
-      })
-    );
+    spawnStorefrontNpc({
+      x: frontX - 1.35,
+      y: baseY + 0.14,
+      z: eastWinZ + 2.4,
+      yaw: Math.PI * 0.5,
+      shirtHex: 0x18191d,
+      accentHex: 0xf5d428,
+      pantsHex: 0x20232a,
+      skinHex: 0xd99e76,
+      hairHex: 0x241812,
+      capHex: 0x18191d,
+      hasApron: true,
+      apronHex: 0xeab308,
+      phase: 0.4,
+    });
+    spawnStorefrontNpc({
+      x: nWinX + 0.35,
+      y: baseY + 0.14,
+      z: z0 + 1.55,
+      yaw: Math.PI,
+      shirtHex: 0x18191d,
+      accentHex: 0xf5d428,
+      pantsHex: 0x20232a,
+      skinHex: 0xc5855c,
+      hairHex: 0x1c1410,
+      capHex: 0xf5d428,
+      hasApron: true,
+      apronHex: 0x1e2026,
+      phase: 2.1,
+    });
 
     // Upper 2nd-Story Cream Volume & Recessed Windows (via BuildKit.addRecessedWindow)
     kit.placeBoxOn(dX, upperH, wZ, xMid, upperY0, zMid, [
@@ -759,21 +785,19 @@ export function buildStorefrontBlock(
     addUtilityPole(kit, frontX + 1.1, baseY, z0 - 1.1);
 
     // Customer ordering at the Bazooka open east counter
-    staffNpcs.push(
-      createCharacter(kit.group, {
-        x: frontX + 1.15,
-        y: baseY,
-        z: eastWinZ - 1.25,
-        yaw: -Math.PI * 0.5, // Facing -X toward cashier
-        shirtHex: 0x38bdf8,
-        pantsHex: 0x334155,
-        skinHex: 0xe0ac88,
-        hairHex: 0x4a3220,
-        hasGlasses: true,
-        behavior: 'idleStanding',
-        phase: 0.9,
-      })
-    );
+    spawnStorefrontNpc({
+      x: frontX + 1.15,
+      y: baseY,
+      z: eastWinZ - 1.25,
+      yaw: -Math.PI * 0.5, // Facing -X toward cashier
+      shirtHex: 0x38bdf8,
+      pantsHex: 0x334155,
+      skinHex: 0xe0ac88,
+      hairHex: 0x4a3220,
+      hasGlasses: true,
+      behavior: 'idleStanding',
+      phase: 0.9,
+    });
 
     // Bazooka Imbiss Fresh-Fish Buyback Counter (+20% bonus for fresh fish from Palm Pier!)
     if (ctx.interactables && ctx.fishingHooks) {
@@ -895,22 +919,20 @@ export function buildStorefrontBlock(
     build3DNeonLeaf(kit.group, interiorMinX + 0.44, floorY + 2.38, mainBayZ, leafTubeMat, mats.darkMetal);
 
     // Organic Animated Dispensary Clerk behind the Counter
-    staffNpcs.push(
-      createCharacter(kit.group, {
-        x: interiorMinX + 1.95,
-        y: floorY,
-        z: mainBayZ - 0.25,
-        yaw: Math.PI * 0.5,
-        shirtHex: 0x252a2e,
-        accentHex: 0x3b8c42,
-        pantsHex: 0x363b42,
-        skinHex: 0xdca480,
-        hairHex: 0x3a2618,
-        hasGlasses: true,
-        hasBeard: true,
-        phase: 1.3,
-      })
-    );
+    spawnStorefrontNpc({
+      x: interiorMinX + 1.95,
+      y: floorY,
+      z: mainBayZ - 0.25,
+      yaw: Math.PI * 0.5,
+      shirtHex: 0x252a2e,
+      accentHex: 0x3b8c42,
+      pantsHex: 0x363b42,
+      skinHex: 0xdca480,
+      hairHex: 0x3a2618,
+      hasGlasses: true,
+      hasBeard: true,
+      phase: 1.3,
+    });
 
     // Sticker-bombed Dispensary Counter + Glass Showcase + Jars + Register
     const counterWoodMat = new THREE.MeshStandardMaterial({ color: 0x202522, roughness: 0.68 });
@@ -955,34 +977,32 @@ export function buildStorefrontBlock(
     addAFrameSign(kit, frontX + 1.8, baseY, z0 + 5.7, 0.32, new THREE.MeshStandardMaterial({ map: createPipeShopBoardTexture(), roughness: 0.55 }));
 
     // Two iconic boardwalk visitors hanging out in front of Smoke on the Water (like Image 2!)
-    staffNpcs.push(
-      createCharacter(kit.group, {
-        x: frontX + 1.9,
-        y: baseY,
-        z: z1 - 3.0,
-        yaw: Math.PI * 0.42,
-        shirtHex: 0x3b4252,
-        pantsHex: 0x64748b,
-        skinHex: 0xdca583,
-        hairHex: 0x3b2a1e,
-        hasGlasses: true,
-        hasBeard: true,
-        behavior: 'idleStanding',
-        phase: 2.4,
-      }),
-      createCharacter(kit.group, {
-        x: frontX + 2.2,
-        y: baseY,
-        z: z0 + 1.2,
-        yaw: Math.PI * 0.55,
-        shirtHex: 0xd69a72, // Sun-tanned beachgoer vibe
-        pantsHex: 0x38bdf8,
-        skinHex: 0xd69a72,
-        hairHex: 0xb88b4a,
-        behavior: 'idleStanding',
-        phase: 4.1,
-      })
-    );
+    spawnStorefrontNpc({
+      x: frontX + 1.9,
+      y: baseY,
+      z: z1 - 3.0,
+      yaw: Math.PI * 0.42,
+      shirtHex: 0x3b4252,
+      pantsHex: 0x64748b,
+      skinHex: 0xdca583,
+      hairHex: 0x3b2a1e,
+      hasGlasses: true,
+      hasBeard: true,
+      behavior: 'idleStanding',
+      phase: 2.4,
+    });
+    spawnStorefrontNpc({
+      x: frontX + 2.2,
+      y: baseY,
+      z: z0 + 1.2,
+      yaw: Math.PI * 0.55,
+      shirtHex: 0xd69a72, // Sun-tanned beachgoer vibe
+      pantsHex: 0x38bdf8,
+      skinHex: 0xd69a72,
+      hairHex: 0xb88b4a,
+      behavior: 'idleStanding',
+      phase: 4.1,
+    });
   }
 
   // ==========================================================================
@@ -1039,6 +1059,8 @@ export function buildStorefrontBlock(
   kit.flush();
 
   return {
+    bazookaBackroomGroup: bazookaBackroom?.group ?? null,
+    bazookaStaffDoor: bazookaKitchen?.staffDoor ?? null,
     petShopInteriorGroup: nyPetShop?.interiorGroup ?? null,
     petShopInteractive: nyPetShop?.interactive ?? null,
     supermarketInteriorGroup: supermarket247?.interiorGroup ?? null,
@@ -1049,10 +1071,12 @@ export function buildStorefrontBlock(
       }
       if (!playerPos || (Math.abs(playerPos.x - frontX) < 68 && Math.abs(playerPos.z - (minZ + maxZ) * 0.5) < 68)) {
         for (const npc of staffNpcs) {
-          npc.update(elapsed);
+          if (npc.ragdoll?.ragdollActive || npc.ragdoll?.fleeing) continue;
+          npc.char.update(elapsed);
         }
       }
       bazookaKitchen?.update(elapsed, dt, playerPos);
+      bazookaBackroom?.update(elapsed, dt);
       nyPetShop?.update(elapsed, dt, playerPos);
       supermarket247?.update(elapsed, dt);
     },

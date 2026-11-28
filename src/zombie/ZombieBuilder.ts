@@ -52,6 +52,7 @@ const HAIR_PALETTES: readonly number[] = [0x1c1917, 0x2e231c, 0x3b3228, 0x18181b
 
 let sharedAcidEyeMat: THREE.MeshStandardMaterial | null = null;
 let sharedScreamerEyeMat: THREE.MeshStandardMaterial | null = null;
+let sharedWalkerEyeMat: THREE.MeshStandardMaterial | null = null;
 let sharedBruteArmorMat: THREE.MeshStandardMaterial | null = null;
 let sharedPustuleGeo: THREE.SphereGeometry | null = null;
 let sharedPadGeo: THREE.BoxGeometry | null = null;
@@ -71,6 +72,14 @@ function ensureSharedZombieParts(): void {
       color: 0xff4060,
       emissive: 0xff2248,
       emissiveIntensity: 1.45,
+      roughness: 0.25,
+    });
+  }
+  if (!sharedWalkerEyeMat) {
+    sharedWalkerEyeMat = new THREE.MeshStandardMaterial({
+      color: 0xe8ff7a,
+      emissive: 0xb8ff38,
+      emissiveIntensity: 1.35, // Thin glowing eyes so infected stand out at dusk/night
       roughness: 0.25,
     });
   }
@@ -140,6 +149,19 @@ export function buildZombieRig(archetype: ZombieArchetypeId, variantIndex: numbe
     const padR = new THREE.Mesh(sharedPadGeo, sharedBruteArmorMat);
     padR.position.set(0.26, 0.3, 0);
     rig.torso.add(padL, padR);
+    if (sharedEyeGeo && sharedScreamerEyeMat) {
+      const eyeL = new THREE.Mesh(sharedEyeGeo, sharedScreamerEyeMat);
+      eyeL.position.set(-0.048, 0.04, 0.122);
+      const eyeR = new THREE.Mesh(sharedEyeGeo, sharedScreamerEyeMat);
+      eyeR.position.set(0.048, 0.04, 0.122);
+      rig.head.add(eyeL, eyeR);
+    }
+  } else if (sharedEyeGeo && sharedWalkerEyeMat) {
+    const eyeL = new THREE.Mesh(sharedEyeGeo, sharedWalkerEyeMat);
+    eyeL.position.set(-0.045, 0.04, 0.115);
+    const eyeR = new THREE.Mesh(sharedEyeGeo, sharedWalkerEyeMat);
+    eyeR.position.set(0.045, 0.04, 0.115);
+    rig.head.add(eyeL, eyeR);
   }
 
   return rig;

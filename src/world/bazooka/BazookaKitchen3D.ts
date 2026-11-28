@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AABB, WorldInteractable } from '../../types';
+import type { AABB, BazookaStaffDoorHandle, GrabbableProp, WorldInteractable } from '../../types';
 import type { WorldBuilder } from '../kit/BuildKit';
 import {
   createCanvas,
@@ -31,6 +31,7 @@ export interface BazookaKitchenDeps {
 }
 
 export interface BazookaKitchenHandle {
+  readonly staffDoor: BazookaStaffDoorHandle;
   update(elapsed: number, dt: number, playerPos?: THREE.Vector3): void;
   syncBurgerVisuals(): void;
 }
@@ -606,17 +607,161 @@ export function buildBazookaKitchen3D(deps: BazookaKitchenDeps): BazookaKitchenH
         position: new THREE.Vector3(kitMinX + 0.9, floorY + 1.1, clockZ),
         radius: 1.7,
         onInteract: () => triggerAndSync(service.cancelJob()),
+      },
+      {
+        id: 'bazooka-staff-door-breakin',
+        label: '[F] Personaltür aufbrechen',
+        getLabel: () => {
+          if (doorBrokenOpen) {
+            return doorManualOpen ? '[F] Personaltür schließen' : '[F] Personaltür öffnen';
+          }
+          if (service.isDoorOpen()) return '';
+          return breakInHits === 0
+            ? '[F] Personaltür aufbrechen (verschlossen)'
+            : `[F] Personaltür aufbrechen (${breakInHits}/3)`;
+        },
+        position: new THREE.Vector3(doorCenterX, baseY + 1.1, z0 + 0.25),
+        radius: 2.45,
+        onInteract: () => {
+          if (doorBrokenOpen) {
+            doorManualOpen = !doorManualOpen;
+            onAction({
+              ok: true,
+              sound: 'ui',
+              message: doorManualOpen
+                ? '🚪 Personaltür geöffnet.'
+                : '🚪 Personaltür geschlossen — Zugang blockiert.',
+            });
+            return;
+          }
+          if (service.isDoorOpen()) return;
+          breakInHits++;
+          doorShakeTimer = 0.28;
+          if (breakInHits >= 3) {
+            doorBrokenOpen = true;
+            doorManualOpen = true;
+            onAction({
+              ok: true,
+              sound: 'place',
+              message: '💥 KRACH! Personaltür aufgebrochen — mit [F] kannst du sie jederzeit schließen/öffnen!',
+            });
+          } else {
+            onAction({
+              ok: false,
+              sound: 'empty',
+              message: `🚪 Du rüttelst am Schloss der Personaltür (${breakInHits}/3) — noch fester!`,
+            });
+          }
+        },
       }
     );
   }
 
   let doorOpenAmount = 0;
+  let doorBrokenOpen = false;
+  let doorManualOpen = false;
+  let breakInHits = 0;
+  let doorShakeTimer = 0;
+  let zombiePushProgress = 0;
+  let zombieDoorToastCooldown = 0;
   let lastSyncedLayerCount = -1;
+  const bracePosTmp = new THREE.Vector3();
+
+  const isPropBracingDoor = (prop: GrabbableProp): boolean => {
+    if (prop.held) return false;
+    prop.mesh.getWorldPosition(bracePosTmp);
+    return (
+      bracePosTmp.x >= doorMinX - 0.55 &&
+      bracePosTmp.x <= doorMaxX + 0.65 &&
+      bracePosTmp.z >= z0 + 0.15 &&
+      bracePosTmp.z <= z0 + 2.75 &&
+      bracePosTmp.y >= baseY - 0.1 &&
+      bracePosTmp.y <= baseY + 2.3
+    );
+  };
+
+  const staffDoor: BazookaStaffDoorHandle = {
+    doorX: doorCenterX,
+    doorY: baseY,
+    doorZ: z0,
+    isClosed: () => doorOpenAmount < 0.55,
+    countBracingProps: (grabbables) => {
+      let count = 0;
+      for (let i = 0; i < grabbables.length; i++) {
+        if (isPropBracingDoor(grabbables[i])) count++;
+      }
+      return count;
+    },
+    applyZombieDoorPush: (pushingZombieCount, grabbables, dt) => {
+      if (doorOpenAmount >= 0.55 || pushingZombieCount <= 0) {
+        zombiePushProgress = Math.max(0, zombiePushProgress - dt * 0.25);
+        return 'idle';
+      }
+
+      const bracingCount = staffDoor.countBracingProps(grabbables);
+      const requiredZombies = 1 + bracingCount;
+      doorShakeTimer = Math.max(doorShakeTimer, 0.22);
+
+      if (pushingZombieCount < requiredZombies) {
+        zombiePushProgress = Math.max(0, zombiePushProgress - dt * 0.15);
+        if (zombieDoorToastCooldown <= 0) {
+          zombieDoorToastCooldown = 4.0;
+          onAction({
+            ok: true,
+            sound: 'empty',
+            message: `🛡️ Personaltür hält stand! (${pushingZombieCount}/${requiredZombies} Zombies — ${bracingCount} ${
+              bracingCount === 1 ? 'Gegenstand blockiert' : 'Gegenstände blockieren'
+            })`,
+          });
+        }
+        return 'blocked';
+      }
+
+      // Enough zombies are pushing! Progress accelerates with extra zombies above threshold.
+      const extraFactor = 1 + (pushingZombieCount - requiredZombies) * 0.4;
+      zombiePushProgress += (dt / 4.2) * extraFactor;
+
+      if (zombiePushProgress >= 1.0) {
+        zombiePushProgress = 0;
+        doorBrokenOpen = true;
+        doorManualOpen = true;
+        // Shove all bracing props inward (+Z) as the door bursts open!
+        for (let i = 0; i < grabbables.length; i++) {
+          const prop = grabbables[i];
+          if (isPropBracingDoor(prop)) {
+            prop.sleeping = false;
+            prop.velocity.set((Math.random() - 0.5) * 1.4, 1.4, 2.4 + Math.random() * 1.2);
+          }
+        }
+        onAction({
+          ok: false,
+          sound: 'place',
+          message: '💥 Zombies haben die Personaltür aufgedrückt!',
+        });
+        return 'forced_open';
+      }
+
+      if (zombieDoorToastCooldown <= 0) {
+        zombieDoorToastCooldown = 2.6;
+        const pct = Math.min(99, Math.round(zombiePushProgress * 100));
+        onAction({
+          ok: false,
+          sound: 'empty',
+          message: `⚠️ Zombies drücken die Personaltür auf (${pct}%) — stell mehr Gegenstände dagegen!`,
+        });
+      }
+      return 'rattling';
+    },
+  };
 
   return {
+    staffDoor,
     syncBurgerVisuals,
     update(elapsed: number, dt: number, playerPos?: THREE.Vector3): void {
       service.update(dt);
+      if (zombieDoorToastCooldown > 0) {
+        zombieDoorToastCooldown = Math.max(0, zombieDoorToastCooldown - dt);
+      }
 
       if (playerPos) {
         playerInsideKitchen =
@@ -626,11 +771,16 @@ export function buildBazookaKitchen3D(deps: BazookaKitchenDeps): BazookaKitchenH
           playerPos.z <= z0 + 14.2;
       }
 
-      const targetOpen = service.isDoorOpen() ? 1 : 0;
+      if (doorShakeTimer > 0) {
+        doorShakeTimer = Math.max(0, doorShakeTimer - dt);
+      }
+
+      const targetOpen = doorBrokenOpen ? (doorManualOpen ? 1 : 0) : service.isDoorOpen() ? 1 : 0;
       const step = Math.min(1, dt * 6.5);
       doorOpenAmount += (targetOpen - doorOpenAmount) * step;
-      // Swing inward (+Z) around West hinge
-      doorPivot.rotation.y = -doorOpenAmount * (Math.PI * 0.56);
+      // Swing inward (+Z) around West hinge (+ brief rattle when prying lock)
+      const rattle = doorShakeTimer > 0 ? Math.sin(elapsed * 55) * 0.06 * (doorShakeTimer / 0.28) : 0;
+      doorPivot.rotation.y = -doorOpenAmount * (Math.PI * 0.56) + rattle;
 
       // Update dynamic door collider height (keeps X/Z intact for SpatialAABBGrid)
       if (doorOpenAmount > 0.6) {
