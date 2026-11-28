@@ -728,6 +728,12 @@ export function buildCliffVillaLivingLounge(
     {
       id: 'villa-home-theater-tv',
       label: '[F] Heimkino-TV ansehen — PCN 86 News',
+      getLabel: () => {
+        const vhsCount = tv.getRentedVhsCount();
+        return vhsCount > 0
+          ? `[F] Heimkino-TV ansehen — PCN 86 + ${vhsCount} VHS-Kassette${vhsCount > 1 ? 'n' : ''}`
+          : '[F] Heimkino-TV ansehen — PCN 86 News';
+      },
       position: new THREE.Vector3(140.1, floorY + 1.1, tvWallZ),
       radius: 3.1,
       onInteract: () => ctx.onWatchTv(),

@@ -468,6 +468,9 @@ export class GameSession {
     if (item.grantWeapon && this.ownedWeapons.includes(item.grantWeapon)) {
       return null;
     }
+    if (item.uniqueInventory && (this.inventory[item.id] ?? 0) > 0) {
+      return null;
+    }
     if (this.money < item.price) {
       return {
         ok: false,
@@ -507,7 +510,9 @@ export class GameSession {
 
     return {
       ok: true,
-      toast: `✓ Gekauft: ${item.name} (-${formatMoney(item.price)})`,
+      toast: item.uniqueInventory
+        ? `✓ Ausgeliehen: ${item.name} (-${formatMoney(item.price)}) — im Safe Space auf dem Retro-TV abspielbar!`
+        : `✓ Gekauft: ${item.name} (-${formatMoney(item.price)})`,
       sound: 'cash',
       snapshot: this.getEconomySnapshot(nextWeapon),
     };

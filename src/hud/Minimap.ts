@@ -53,6 +53,7 @@ import {
   PONTOON_ZS,
 } from '../world/harbor/HarborLayout';
 import { PAY_N_SPRAY_BAY_X, PAY_N_SPRAY_FRONT_Z } from '../world/paynspray/PayNSprayGarage';
+import { VIDEO_CENTER_X, VIDEO_CENTER_Z } from '../world/videostore/VideoStoreLayout';
 import {
   PARK_CENTER_X,
   PARK_CENTER_Z,
@@ -621,6 +622,23 @@ export class Minimap {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('P', 0, 0.5);
+    ctx.restore();
+
+    // Sunset Video (80s VHS Rental Store) marker on Sunset Blvd (Block NE SW corner)
+    ctx.save();
+    ctx.translate(VIDEO_CENTER_X, VIDEO_CENTER_Z);
+    ctx.fillStyle = '#ff3e9d';
+    ctx.strokeStyle = '#2cf6ff';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 4.6px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('VHS', 0, 0.4);
     ctx.restore();
 
     // Cliffside Luxury Villa (3rd Safehouse) marker at ~300m south of Club Eclipse

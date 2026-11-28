@@ -17,6 +17,7 @@ import {
 import type { PerfSnapshot } from '../engine/PerfMonitor';
 import type { NewsTvController } from '../world/NewsTvController';
 import type { SafeSpaceCameraPreset } from '../world/SafeSpaceRoom';
+import { extractRentedVhsIds } from '../world/videostore/VhsCatalog';
 import { DevPanelController } from '../ui/DevPanelController';
 import { HudController } from '../ui/HudController';
 import type { EconomySnapshot } from '../ui/menuViewModels';
@@ -574,7 +575,14 @@ export class MenuCoordinator {
     if (shopId === 'supermarket') {
       this.deps.worldVoices?.triggerCheckoutVoice(res.ok ? 'paid' : 'no_money');
     }
-    if (res.ok) this.deps.persistCurrentPlayer(false);
+    if (res.ok) {
+      if (shopId === 'videostore') {
+        const rentedVhs = extractRentedVhsIds(this.deps.session.inventory);
+        this.deps.world.safeSpace?.tv.setRentedVhsIds(rentedVhs);
+        this.deps.world.cliffVilla?.tv.setRentedVhsIds(rentedVhs);
+      }
+      this.deps.persistCurrentPlayer(false);
+    }
     if (res.fireBurp) {
       this.exitSafeSpaceMode(true);
       this.vrMenu.close();

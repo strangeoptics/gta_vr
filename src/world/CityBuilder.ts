@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { buildPoliceStation, type PoliceStationHandle } from './PoliceStation';
 import { buildArcadeHall, type ArcadeHallHandle } from './arcade/ArcadeHall';
+import { buildVideoStore, type VideoStoreHandle } from './videostore/VideoStoreBuilder';
+import { VIDEO_CENTER_X, VIDEO_CENTER_Z } from './videostore/VideoStoreLayout';
 import { buildMuscleBeachGym, type MuscleBeachHandle } from './gym/MuscleBeachGym';
 import { buildPalmPierFishing, type PalmPierFishingHandle } from './fishing/PalmPierFishing';
 import { buildPayNSprayGarage, type PayNSprayHandle } from './paynspray/PayNSprayGarage';
@@ -887,10 +889,7 @@ function buildCityBlocks(
         baseHex: '#9ed9e8', trimHex: '#e6f8fc', neonHex: 0x2cf6ff,
       },
       // NE corner of Block (1, 0) is reserved for the procedural "The Georgian Hotel" Hero Landmark
-      {
-        localX: -21.8, localZ: 22.2, w: 39.0, d: 38.0, h: 19.5,
-        baseHex: '#f4dfba', trimHex: '#fff7e8', neonHex: 0xffb347,
-      },
+      // SW corner of Block (1, 0) is reserved for the walkable "Sunset Video" 80s VHS Store on Sunset Blvd
       // SE corner of Block (1, 0) is reserved for the procedural Hedera Art Deco Hero Hotel
     ],
     // Block (0,1) Coral Suites (SW)
@@ -1567,6 +1566,7 @@ export function buildWorld(
   // Hero Art Deco "HEDERA" Hotel on Ocean Drive facing the Promenade (Block 1,0 SE corner)
   let hederaHotel: HederaHotelHandle | null = null;
   let georgianHotel: GeorgianHotelHandle | null = null;
+  let videoStore: VideoStoreHandle | null = null;
   const blockNE = blocks.find((b) => b.col === 1 && b.row === 0);
   if (blockNE && !blockNE.reserved) {
     hederaHotel = buildHederaHotel(
@@ -1607,6 +1607,19 @@ export function buildWorld(
       }
     );
     subsystems.push(georgianHotel);
+
+    // Walkable 80s VHS Video Rental Store ("Sunset Video") on Sunset Blvd (Block 1,0 SW corner)
+    videoStore = buildVideoStore({
+      scene,
+      colliders,
+      solidVehicleColliders,
+      worldMeshes,
+      interactables,
+      cameraZones,
+      zoneVolumes,
+      shopHooks: config.shopHooks,
+    });
+    subsystems.push(videoStore);
   }
 
   // Pay 'n' Spray Autoshop Garage (SW corner) & 4-level Sunset Parkhaus '86 (NW corner) in Block NW
@@ -2012,6 +2025,23 @@ export function buildWorld(
         const dx = p.x - -36.0;
         const dz = p.z - 80.0;
         return dx * dx + dz * dz <= 44 * 44;
+      },
+    });
+  }
+
+  if (videoStore) {
+    portalCuller.registerZone({
+      id: 'sunset-video-building',
+      group: videoStore.buildingGroup,
+      shouldShow: (p) => p.z < 360,
+    });
+    portalCuller.registerZone({
+      id: 'sunset-video-interior',
+      group: videoStore.interiorGroup,
+      shouldShow: (p) => {
+        const dx = p.x - VIDEO_CENTER_X;
+        const dz = p.z - VIDEO_CENTER_Z;
+        return dx * dx + dz * dz <= 46 * 46;
       },
     });
   }

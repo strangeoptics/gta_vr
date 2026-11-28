@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { GermanSpeechSpeaker, type PreferredVoiceGender } from '../audio/germanSpeech';
+import {
+  getVhsTapeById,
+  type VhsTapeId,
+  type VhsTapeSpec,
+} from './videostore/VhsCatalog';
+import { drawVhsClipFrame } from './videostore/VhsTvRenderer';
 
 export interface NewsTvSegmentInfo {
   index: number;
@@ -99,6 +105,7 @@ export class NewsTvController {
   private staticFlash = 0;
   private lastDrawTime = -1;
   private tickerOffset = 0;
+  private rentedTapes: VhsTapeSpec[] = [];
 
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -118,16 +125,48 @@ export class NewsTvController {
     this.drawFrame(0);
   }
 
+  public setRentedVhsIds(ids: readonly VhsTapeId[]): void {
+    const next: VhsTapeSpec[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      const spec = getVhsTapeById(ids[i]);
+      if (spec) next.push(spec);
+    }
+    this.rentedTapes = next;
+    const total = this.getSegmentCount();
+    if (this.segmentIndex >= total) {
+      this.segmentIndex = 0;
+      this.segmentTimer = 0;
+    }
+  }
+
+  public getRentedVhsCount(): number {
+    return this.rentedTapes.length;
+  }
+
+  private getActiveVhsTape(): VhsTapeSpec | null {
+    if (this.segmentIndex < SEGMENTS.length) return null;
+    return this.rentedTapes[this.segmentIndex - SEGMENTS.length] ?? null;
+  }
+
   public getCurrentSegment(): NewsTvSegmentInfo {
-    return SEGMENTS[this.segmentIndex];
+    const tape = this.getActiveVhsTape();
+    if (tape) {
+      return {
+        index: this.segmentIndex,
+        title: `📼 VHS · ${tape.title}`,
+        subtitle: tape.tvSubtitle,
+      };
+    }
+    return SEGMENTS[this.segmentIndex] ?? SEGMENTS[0];
   }
 
   public getSegmentCount(): number {
-    return SEGMENTS.length;
+    return SEGMENTS.length + this.rentedTapes.length;
   }
 
   public nextSegment(): NewsTvSegmentInfo {
-    this.segmentIndex = (this.segmentIndex + 1) % SEGMENTS.length;
+    const total = this.getSegmentCount();
+    this.segmentIndex = (this.segmentIndex + 1) % total;
     this.segmentTimer = 0;
     this.staticFlash = 0.28;
     if (this.watching) {
@@ -137,7 +176,8 @@ export class NewsTvController {
   }
 
   public prevSegment(): NewsTvSegmentInfo {
-    this.segmentIndex = (this.segmentIndex - 1 + SEGMENTS.length) % SEGMENTS.length;
+    const total = this.getSegmentCount();
+    this.segmentIndex = (this.segmentIndex - 1 + total) % total;
     this.segmentTimer = 0;
     this.staticFlash = 0.28;
     if (this.watching) {
@@ -175,7 +215,18 @@ export class NewsTvController {
   }
 
   private speakCurrentSegment(): void {
-    const seg = SEGMENTS[this.segmentIndex];
+    const tape = this.getActiveVhsTape();
+    if (tape) {
+      this.speaker.speak({
+        text: tape.voiceScript,
+        preferredGender: tape.preferredGender,
+        rate: 1.03,
+        pitch: 0.96,
+        volume: 0.92,
+      });
+      return;
+    }
+    const seg = SEGMENTS[this.segmentIndex] ?? SEGMENTS[0];
     this.speaker.speak({
       text: seg.voiceScript,
       preferredGender: seg.preferredGender,
@@ -212,7 +263,7 @@ export class NewsTvController {
         this.segmentTimer < this.maxWatchedSegmentSeconds;
       if (this.segmentTimer >= this.autoCycleSeconds && !waitForSpeech) {
         this.segmentTimer = 0;
-        this.segmentIndex = (this.segmentIndex + 1) % SEGMENTS.length;
+        this.segmentIndex = (this.segmentIndex + 1) % this.getSegmentCount();
         this.staticFlash = 0.24;
         if (this.watching) {
           this.speakCurrentSegment();
@@ -234,23 +285,28 @@ export class NewsTvController {
     ctx.save();
     ctx.clearRect(0, 0, w, h);
 
-    // Draw current broadcast segment
-    switch (this.segmentIndex) {
-      case 0:
-        this.drawAnchorDesk(ctx, t);
-        break;
-      case 1:
-        this.drawChopperCam(ctx, t);
-        break;
-      case 2:
-        this.drawWeatherReport(ctx, t);
-        break;
-      case 3:
-        this.drawCommercial(ctx, t);
-        break;
-      default:
-        this.drawMarketReport(ctx, t);
-        break;
+    const activeTape = this.getActiveVhsTape();
+    if (activeTape) {
+      drawVhsClipFrame(ctx, w, h, activeTape, t, this.segmentTimer);
+    } else {
+      // Draw current PCN 86 broadcast segment
+      switch (this.segmentIndex) {
+        case 0:
+          this.drawAnchorDesk(ctx, t);
+          break;
+        case 1:
+          this.drawChopperCam(ctx, t);
+          break;
+        case 2:
+          this.drawWeatherReport(ctx, t);
+          break;
+        case 3:
+          this.drawCommercial(ctx, t);
+          break;
+        default:
+          this.drawMarketReport(ctx, t);
+          break;
+      }
     }
 
     // Channel switch VHS static burst
@@ -266,8 +322,10 @@ export class NewsTvController {
       }
     }
 
-    // Persistent PCN 86 Broadcast Overlay (Top bug + LIVE badge + Bottom ticker)
-    this.drawBroadcastHud(ctx, t);
+    // Persistent PCN 86 Broadcast Overlay (only for live TV channels, not VHS tapes)
+    if (!activeTape) {
+      this.drawBroadcastHud(ctx, t);
+    }
 
     // Subtle 1986 CRT scanlines + vignette
     ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';

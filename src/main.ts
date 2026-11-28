@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 
 import { buildWorld } from './world/CityBuilder';
+import { extractRentedVhsIds } from './world/videostore/VhsCatalog';
 import { SpaceElevatorRideController } from './world/space/SpaceElevatorRide';
 import { PlayerController } from './player/PlayerController';
 import { VehicleSystem } from './vehicles/VehicleSystem';
@@ -183,6 +184,12 @@ function bootstrap(): () => void {
   }
   const initialProfile = session.getActiveProfile();
   world.cashPickups.setCollectedIds(session.collectedPickups);
+  const syncRentedVhsToTvs = (): void => {
+    const rented = extractRentedVhsIds(session.inventory);
+    world.safeSpace?.tv.setRentedVhsIds(rented);
+    world.cliffVilla?.tv.setRentedVhsIds(rented);
+  };
+  syncRentedVhsToTvs();
 
   const player = new PlayerController(
     scene,
@@ -347,6 +354,7 @@ function bootstrap(): () => void {
       world.bazookaCooking?.reset();
       world.policeStation?.releaseFromJail();
       world.cashPickups.setCollectedIds(session.collectedPickups);
+      syncRentedVhsToTvs();
       player.avatar.setAppearance(profile.appearance);
       player.avatar.setWeapon(profile.weaponId);
       player.teleport(profile.position.x, profile.position.y, profile.position.z, profile.yaw);

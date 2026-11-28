@@ -433,6 +433,12 @@ export function buildSafeSpaceRoom301(d: SafeSpaceRoomDeps): SafeSpaceHandle {
     {
       id: 'safespace-tv',
       label: '[F] Fernseher ansehen — PCN 86 News',
+      getLabel: () => {
+        const vhsCount = tv.getRentedVhsCount();
+        return vhsCount > 0
+          ? `[F] Fernseher ansehen — PCN 86 + ${vhsCount} VHS-Kassette${vhsCount > 1 ? 'n' : ''}`
+          : '[F] Fernseher ansehen — PCN 86 News';
+      },
       position: toWorld(tvX, floorY + 1.0, -2.55),
       radius: 2.8,
       onInteract: () => d.safeSpaceHooks?.onWatchTv(),

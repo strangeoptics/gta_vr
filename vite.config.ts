@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => ({
               id.endsWith('/src/world/Textures.ts') ||
               id.endsWith('\\src\\world\\Textures.ts') ||
               id.includes('NewsTvController.ts') ||
+              id.includes('VhsCatalog.ts') ||
+              id.includes('VhsTvRenderer.ts') ||
               id.includes('germanSpeech.ts') ||
               id.includes('PlayerLoadout.ts') ||
               id.includes('NavalHullGeometry.ts') ||
@@ -60,6 +62,8 @@ if (
   id.includes('\\src\\world\\bazooka\\') ||
   id.includes('/src/world/petshop/') ||
   id.includes('\\src\\world\\petshop\\') ||
+  id.includes('/src/world/videostore/') ||
+  id.includes('\\src\\world\\videostore\\') ||
   id.includes('StorefrontBlock.ts')
 ) {
   return 'world-storefronts';

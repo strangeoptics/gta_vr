@@ -1,6 +1,7 @@
 import type { WeaponId } from './PlayerLoadout';
+import { VHS_TAPES } from '../world/videostore/VhsCatalog';
 
-export type ShopId = 'bazooka' | 'smoke' | 'supermarket' | 'surf' | 'petshop';
+export type ShopId = 'bazooka' | 'smoke' | 'supermarket' | 'surf' | 'petshop' | 'videostore';
 
 export interface ShopItemDef {
   id: string;
@@ -13,6 +14,8 @@ export interface ShopItemDef {
   grantWeapon?: WeaponId;
   grantAmmo?: { weaponId: WeaponId; amount: number };
   inventoryItem?: boolean;
+  /** True for one-time unlocks stored in inventory (e.g. VHS cassettes). */
+  uniqueInventory?: boolean;
 }
 
 export interface ShopDef {
@@ -257,6 +260,20 @@ export const SHOPS: Record<ShopId, ShopDef> = {
         inventoryItem: true,
       },
     ],
+  },
+  videostore: {
+    id: 'videostore',
+    title: 'SUNSET VIDEO — VHS VERLEIH',
+    subtitle: 'Sunset Blvd · Ausgeliehene Kassetten laufen auf dem Safe-Space-TV',
+    items: VHS_TAPES.map((tape) => ({
+      id: tape.id,
+      name: `📼 ${tape.title}`,
+      subtitle: `${tape.genre} (${tape.year}) · ${tape.tagline}`,
+      price: tape.price,
+      category: tape.genre,
+      inventoryItem: true,
+      uniqueInventory: true,
+    })),
   },
 };
 

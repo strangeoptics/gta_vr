@@ -47,20 +47,26 @@ export function buildShopItemViews(
 ): ShopItemCardView[] {
   const shop = SHOPS[shopId];
   return shop.items.map((item) => {
+    const ownedCount = snapshot.inventory[item.id] ?? 0;
     const alreadyOwnedWeapon =
       item.grantWeapon !== undefined && snapshot.ownedWeapons.includes(item.grantWeapon);
-    const canAfford = snapshot.money >= item.price && !alreadyOwnedWeapon;
-    const ownedCount = snapshot.inventory[item.id] ?? 0;
+    const alreadyOwnedUnique = Boolean(item.uniqueInventory && ownedCount > 0);
+    const alreadyOwned = alreadyOwnedWeapon || alreadyOwnedUnique;
+    const canAfford = snapshot.money >= item.price && !alreadyOwned;
 
     return {
       item,
       ownedCount,
-      displayName: ownedCount > 0 ? `${item.name} (×${ownedCount})` : item.name,
+      displayName: !item.uniqueInventory && ownedCount > 0 ? `${item.name} (×${ownedCount})` : item.name,
       subtitle: item.subtitle,
       alreadyOwnedWeapon,
       canAfford,
       disabled: !canAfford,
-      badgeText: alreadyOwnedWeapon ? 'IM BESITZ' : formatMoney(item.price),
+      badgeText: alreadyOwnedUnique
+        ? 'AUSGELIEHEN'
+        : alreadyOwnedWeapon
+          ? 'IM BESITZ'
+          : formatMoney(item.price),
     };
   });
 }
