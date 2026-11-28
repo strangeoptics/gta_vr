@@ -37,6 +37,7 @@ export class HudController {
   private readonly cameraEl: HTMLElement;
   private readonly audioEl: HTMLElement;
   private readonly weatherEl: HTMLElement;
+  private readonly multiplayerEl: HTMLElement;
   private readonly weaponEl: HTMLElement;
   private readonly zoneEl: HTMLElement;
   private readonly promptEl: HTMLElement;
@@ -92,6 +93,7 @@ export class HudController {
     this.cameraEl = this.getEl('hud-camera');
     this.audioEl = this.getEl('hud-audio');
     this.weatherEl = this.getEl('hud-weather');
+    this.multiplayerEl = this.getEl('hud-multiplayer');
     this.weaponEl = this.getEl('hud-weapon');
     this.zoneEl = this.getEl('hud-zone');
     this.promptEl = this.getEl('hud-prompt');
@@ -417,6 +419,16 @@ export class HudController {
         this.weatherEl.classList.add('hidden');
       }
       prev.weatherClockLabel = state.weatherClockLabel;
+    }
+
+    if (prev.multiplayerLabel !== state.multiplayerLabel) {
+      if (state.multiplayerLabel) {
+        this.multiplayerEl.textContent = state.multiplayerLabel;
+        this.multiplayerEl.classList.remove('hidden');
+      } else {
+        this.multiplayerEl.classList.add('hidden');
+      }
+      prev.multiplayerLabel = state.multiplayerLabel;
     }
 
     if (prev.weaponName !== state.weaponName || prev.weaponAmmo !== state.weaponAmmo) {

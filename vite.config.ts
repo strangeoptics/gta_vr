@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
+import { multiplayerRelayPlugin } from './scripts/mp-relay.mjs';
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: mode === 'vr' ? [basicSsl()] : [],
+  plugins: mode === 'vr' ? [basicSsl(), multiplayerRelayPlugin()] : [multiplayerRelayPlugin()],
   server: mode === 'vr' ? { host: true } : undefined,
   build: {
     target: 'es2022',

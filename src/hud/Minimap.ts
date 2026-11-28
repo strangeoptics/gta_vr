@@ -2,6 +2,7 @@ import type {
   BlockConfig,
   MinimapDinoMarker,
   MinimapPoliceMarker,
+  MinimapRemotePlayerMarker,
   MinimapVehicleMarker,
   MinimapVesselMarker,
   TimeEra,
@@ -128,7 +129,8 @@ export class Minimap {
     era: TimeEra = '1986',
     dinos: readonly MinimapDinoMarker[] = [],
     vessels: readonly MinimapVesselMarker[] = [],
-    missionTarget: ParkingMissionTargetBlip | null = null
+    missionTarget: ParkingMissionTargetBlip | null = null,
+    remotePlayers: readonly MinimapRemotePlayerMarker[] = []
   ): void {
     const ctx = this.ctx;
     const r = this.radius;
@@ -320,6 +322,21 @@ export class Minimap {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(missionTarget.label, 0, 0.4);
+      ctx.restore();
+    }
+
+    // Remote multiplayer players (bright cyan/magenta beacon dots)
+    for (let i = 0; i < remotePlayers.length; i++) {
+      const rp = remotePlayers[i];
+      ctx.save();
+      ctx.translate(rp.x, rp.z);
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.1, 0, Math.PI * 2);
+      ctx.fillStyle = '#2cf6ff';
+      ctx.fill();
+      ctx.strokeStyle = '#ff3e9d';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
       ctx.restore();
     }
 

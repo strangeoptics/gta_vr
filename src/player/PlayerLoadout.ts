@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 export type OutfitId =
   | 'skidrow-drifter'
+  | 'skidrow-drifter-f'
   | 'ocean-classic'
   | 'miami-pastel'
   | 'sunset-street'
@@ -146,6 +147,26 @@ export const OUTFITS: readonly OutfitDef[] = [
     hasWatch: false,
     swatchPrimary: '#6f685c',
     swatchSecondary: '#3b3730',
+  },
+  {
+    id: 'skidrow-drifter-f',
+    name: 'Skid Row Streunerin',
+    subtitle: 'Weiblich · Verschmutztes Hemd · Lange Wellen',
+    bodyType: 'female',
+    outfitStyle: 'shirt',
+    fabricPattern: 'dirty',
+    shirtHex: 0x76645b,
+    innerTeeHex: 0x544842,
+    pantsHex: 0x393533,
+    skinHex: 0xd49c7a,
+    hairHex: 0x221612,
+    hairStyle: 'longWaves',
+    shoeHex: 0x38312d,
+    glassesStyle: 'none',
+    beardStyle: 'none',
+    hasWatch: false,
+    swatchPrimary: '#76645b',
+    swatchSecondary: '#393533',
   },
   {
     id: 'ocean-classic',

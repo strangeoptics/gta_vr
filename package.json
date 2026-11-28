@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:mp": "vite --host --port 5175",
     "dev:vr": "vite --mode vr --host",
     "check": "node scripts/check-rules.mjs",
     "audit:perf": "node scripts/check-perf-budget.mjs",

@@ -77,7 +77,7 @@ interface SlotTemplate {
 
 const SLOT_TEMPLATES: readonly SlotTemplate[] = [
   { slotId: 'p1', name: 'Rico Vega', defaultOutfit: 'skidrow-drifter' },
-  { slotId: 'p2', name: 'Elena Cruz', defaultOutfit: 'skidrow-drifter' },
+  { slotId: 'p2', name: 'Elena Cruz', defaultOutfit: 'skidrow-drifter-f' },
   { slotId: 'p3', name: 'Alex Mercer', defaultOutfit: 'skidrow-drifter' },
 ];
 
@@ -177,11 +177,18 @@ function sanitizeSlot(
     }
   }
 
+  const migratedAppearance =
+    template.slotId === 'p2' &&
+    raw.appearance?.presetId === 'skidrow-drifter' &&
+    raw.appearance.bodyType === 'male'
+      ? appearanceFromOutfit(template.defaultOutfit)
+      : sanitizeAppearance(raw.appearance, template.defaultOutfit);
+
   return {
     slotId: template.slotId,
     name: cleanName,
     defaultOutfit: template.defaultOutfit,
-    appearance: sanitizeAppearance(raw.appearance, template.defaultOutfit),
+    appearance: migratedAppearance,
     weaponId: activeWeapon,
     ownedWeapons: Array.from(ownedSet),
     ammo,

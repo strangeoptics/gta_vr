@@ -36,7 +36,8 @@ Die gesamte 3D-Welt, Texturen, Shader, Musik und Soundeffekte entstehen **zu 100
 - **Fahrzeugsystem:** 80er-Sportwagen (*Cheetah '86*, *Infernus '86*, *Stinger GT '86*), **K.I.T.T.** (Turbo-Boost, Scanner & sarkastische deutsche KI-Stimme), **DeLorean DMC-12**, **Tesla Cybertruck**, **Fleetwood Bounder '86** (RV), **PCPD Cruiser '86**, **Beach-Cruiser-Fahrräder**, 11 steuerbare Wasserfahrzeuge, Schadens-/Brandmodell, Motorhauben-Reparatur und autonomer KI-Verkehr.
 - **Polizeisystem (PCPD):** 1–5-Sterne-Fahndung mit Sichtlinien-KI, Streifenwagen, Straßensperren ab 3 Sternen, begehbarem **PCPD-Revier** (Lobby, Knast mit Kaution, 1. Stock **Asservatenkammer** zum Ausrauben) sowie Safe-Space-Schutz.
 - **Meta Quest 3 / WebXR VR:** 120-Hz-Bewegung, artikulierte 3D-Hände, physisches 3D-Cockpit-Lenkrad & Dashboard-Buttons, **5 Körper-Holster**, Zwei-Hand-Waffenstabilisierung & physisches Nachladen, Handgelenk-HUD, differenzierte Haptik sowie **9 Hands-On-Interaktionen** (Bazooka-Grill, Supermarkt-Barcode-Scanner, Villa-Tresor-Wählscheibe, Aufzugtaster, Piano, Fernglas, Haustiere, Essen/Trinken, Schwimmen & Zero-G-Abstoßen).
-- **Audio, TV & HUD:** Web-Audio-`HRTF`-3D-Sound, 80er-Synthwave, *PCN 86 News*-Fernsehsender mit deutscher Sprachausgabe, rotierende 2D-Minimap, 3 Speicherprofile (`localStorage`) und DevPanel (`Alt + D`).
+- **Audio, TV & HUD:** Web-Audio-`HRTF`-3D-Sound, 80er-Synthwave, *PCN 86 News*-Fernsehsender mit deutscher Sprachausgabe, rotierende 2D-Minimap, 3 Speicherprofile (`localStorage`: *Rico Vega*, *Elena Cruz* [weiblich], *Alex Mercer*) und DevPanel (`Alt + D`).
+- **LAN-Multiplayer (Prototyp):** Zero-Dependency-WebSocket-Relay (`/ws-mp`) direkt im Vite-Dev-Server für bis zu **8 Spieler** im selben WLAN (Desktop & Quest 3) – mit 20-Hz-Synchronisation von Position, Animationen, vollständigem Avatar-Aussehen, Waffen & Raumanzug, 80s-Neon-Namensschildern, Epochen-Filter, Cyan/Magenta-Minimap-Markern und frei wählbaren Lobbys (`?room=...`).
 
 ---
 
@@ -62,10 +63,16 @@ Voraussetzung: **Node.js 20+**
 # Abhängigkeiten installieren
 npm install
 
-# Entwicklungsserver starten (Desktop)
+# Entwicklungsserver starten (Desktop, nur lokal)
 npm run dev
 
-# Entwicklungsserver mit HTTPS im lokalen Netzwerk (für Meta Quest 3)
+# Entwicklungsserver für LAN-Multiplayer (im WLAN freigegeben auf Port 5175)
+npm run dev:mp
+
+# Optional mit eigenem Port (z. B. 8080)
+npm run dev -- --host --port 8080
+
+# Entwicklungsserver mit HTTPS im lokalen Netzwerk (für Meta Quest 3 & VR-Multiplayer)
 npm run dev:vr
 
 # Vollständige Prüfung (Engine-Regeln + VR-Performance-Budget + Production-Build)
@@ -74,6 +81,11 @@ npm run check:all
 # Production-Build (Ausgabe in dist/)
 npm run build
 ```
+
+### LAN-Multiplayer (2+ PCs oder PC + Meta Quest 3)
+1. **Nur auf PC 1 (Host)** `npm run dev:mp` (Desktop) oder `npm run dev:vr` (mit Quest 3) starten und ggf. den Zugriff in der Windows-Firewall zulassen.
+2. Auf **allen Geräten im selben WLAN** (auch auf PC 1) die im Terminal angezeigte `Network`-Adresse öffnen, z. B. `http://<IP-von-PC-1>:5175/` (oder `https://<IP-von-PC-1>:5173/` bei `dev:vr`).
+3. Optional lässt sich über `?room=meinraum` eine eigene Lobby wählen. Bei aktiver Verbindung zeigt das HUD oben links **`🌐 Online · X Spieler`**.
 
 ---
 

@@ -52,6 +52,8 @@ import { WantedSystem } from './police/WantedSystem';
 import { PoliceSystem } from './police/PoliceSystem';
 import { CarExportController } from './world/harbor/CarExportController';
 import { PayNSprayController } from './world/paynspray/PayNSprayController';
+import { RemotePlayerManager } from './net/RemotePlayerManager';
+import type { NetPlayerState } from './net/MultiplayerTypes';
 
 function setupRendererAndPostFx(
   canvas: HTMLCanvasElement,
@@ -496,6 +498,26 @@ function bootstrap(): () => void {
     },
   });
   gameplayEvents.bindWorldHooks(hookRouter);
+
+  const remotePlayers = new RemotePlayerManager(scene, {
+    onToast: showToast,
+  });
+  const localNetStateScratch: Omit<NetPlayerState, 'id'> = {
+    name: session.getActiveProfile().name,
+    x: player.position.x,
+    y: player.position.y,
+    z: player.position.z,
+    yaw: player.avatar.root.rotation.y,
+    speed: 0,
+    grounded: true,
+    seated: false,
+    swimming: false,
+    inVehicle: false,
+    spacesuit: false,
+    outfitId: player.avatar.getOutfitId(),
+    weaponId: player.avatar.getWeaponId(),
+    era: '1986',
+  };
 
   const interactions = new InteractionResolver({
     world,
@@ -1897,6 +1919,29 @@ function bootstrap(): () => void {
         ? (session.ammo[equippedWeaponId] ?? 0)
         : null;
 
+    // Update Multiplayer Prototype (20 Hz state broadcast + smooth remote avatar interpolation)
+    localNetStateScratch.name = session.getActiveProfile().name;
+    localNetStateScratch.x = focusPos.x;
+    localNetStateScratch.y = focusPos.y;
+    localNetStateScratch.z = focusPos.z;
+    localNetStateScratch.yaw = inVr ? vr.getHeadWorldYaw() + Math.PI : player.avatar.root.rotation.y;
+    localNetStateScratch.speed = isPilotingAny ? 0 : Math.hypot(player.body.vx, player.body.vz);
+    localNetStateScratch.grounded = player.body.grounded;
+    localNetStateScratch.seated = player.isSeated();
+    localNetStateScratch.swimming = player.isSwimming();
+    localNetStateScratch.inVehicle = isPilotingAny;
+    localNetStateScratch.spacesuit = player.hasSpacesuit();
+    localNetStateScratch.outfitId = player.avatar.getOutfitId();
+    localNetStateScratch.appearance = player.avatar.getAppearance();
+    localNetStateScratch.weaponId = equippedWeaponId;
+    localNetStateScratch.era = currentEra;
+    remotePlayers.update(dt, currentEra, localNetStateScratch);
+    const mpStatus = remotePlayers.getStatusSnapshot();
+    const multiplayerLabel =
+      mpStatus.status === 'connected'
+        ? `🌐 Online · ${mpStatus.remoteCount + 1} Spieler`
+        : null;
+
     if (!inVr) {
       const radioStationLabel = inRadioVehicle ? carRadio.getCurrentStation().shortName : null;
       const weatherClockLabel =
@@ -1909,6 +1954,7 @@ function bootstrap(): () => void {
           musicEnabled: audio.isMusicEnabled(),
           radioStationLabel,
           weatherClockLabel,
+          multiplayerLabel,
           money: session.money,
           health: session.health,
           weaponName: equippedWeaponDef ? equippedWeaponDef.name : null,
@@ -1978,7 +2024,8 @@ function bootstrap(): () => void {
           currentEra,
           currentEra === 'cretaceous' ? (world.getDinoMinimapMarkers?.() ?? []) : [],
           vessels.getMinimapMarkers(),
-          currentEra === '1986' ? (world.parkingGarage?.getMissionMinimapTarget() ?? null) : null
+          currentEra === '1986' ? (world.parkingGarage?.getMissionMinimapTarget() ?? null) : null,
+          remotePlayers.getMinimapMarkers()
         );
         if (inVr) {
           vr.markMinimapDirty();
@@ -2141,6 +2188,7 @@ function bootstrap(): () => void {
     carRadio.dispose();
     kittAi.dispose();
     worldVoices.dispose();
+    remotePlayers.dispose();
   };
 }
 

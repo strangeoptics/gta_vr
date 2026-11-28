@@ -489,6 +489,13 @@ export interface MinimapPoliceMarker {
   alerted: boolean;
 }
 
+export interface MinimapRemotePlayerMarker {
+  x: number;
+  z: number;
+  yaw: number;
+  name: string;
+}
+
 export interface PoliceBannerState {
   title: string;
   subtitle: string;
@@ -505,6 +512,7 @@ export interface HudState {
   musicEnabled: boolean;
   radioStationLabel?: string | null;
   weatherClockLabel?: string | null;
+  multiplayerLabel?: string | null;
   money: number;
   health: number;
   weaponName: string | null;
