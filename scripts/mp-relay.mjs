@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 
 const WS_MAGIC_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
-const MAX_PAYLOAD_BYTES = 16 * 1024;
+const MAX_PAYLOAD_BYTES = 32 * 1024;
 const MAX_PLAYERS_PER_ROOM = 8;
+const MAX_SOCKET_BACKLOG_BYTES = 6 * 1024;
 
 /**
  * Encodes a UTF-8 string into an unmasked RFC 6455 server-to-client text frame.
@@ -97,7 +98,7 @@ function parseWsFrames(buf) {
  * to an existing Node HTTP/HTTPS server (e.g. Vite dev server).
  */
 export function attachMultiplayerRelay(httpServer, path = '/ws-mp') {
-  /** @type {Map<string, Map<string, { id: string, socket: import('node:net').Socket, state: unknown }>>} */
+  /** @type {Map<string, { hostId: string | null, peers: Map<string, { id: string, socket: import('node:net').Socket, state: unknown }> }>} */
   const rooms = new Map();
   let nextClientSeq = 1;
 
@@ -110,13 +111,15 @@ export function attachMultiplayerRelay(httpServer, path = '/ws-mp') {
     }
   }
 
-  function broadcastToRoom(roomId, excludeId, obj) {
+  function broadcastToRoom(roomId, excludeId, obj, droppable = false) {
     const room = rooms.get(roomId);
     if (!room) return;
     const frame = encodeTextFrame(JSON.stringify(obj));
-    for (const peer of room.values()) {
+    for (const peer of room.peers.values()) {
       if (peer.id === excludeId) continue;
       if (peer.socket.destroyed || !peer.socket.writable) continue;
+      // Drop stale real-time snapshots if a peer's TCP send buffer is backed up (prevents lag buildup)
+      if (droppable && peer.socket.writableLength > MAX_SOCKET_BACKLOG_BYTES) continue;
       try {
         peer.socket.write(frame);
       } catch {
@@ -152,10 +155,10 @@ export function attachMultiplayerRelay(httpServer, path = '/ws-mp') {
 
     let room = rooms.get(roomId);
     if (!room) {
-      room = new Map();
+      room = { hostId: null, peers: new Map() };
       rooms.set(roomId, room);
     }
-    if (room.size >= MAX_PLAYERS_PER_ROOM) {
+    if (room.peers.size >= MAX_PLAYERS_PER_ROOM) {
       socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
       socket.destroy();
       return;
@@ -172,10 +175,14 @@ export function attachMultiplayerRelay(httpServer, path = '/ws-mp') {
 
     const clientId = `p${nextClientSeq++}`;
     const client = { id: clientId, socket, state: null };
-    room.set(clientId, client);
+    room.peers.set(clientId, client);
+    if (!room.hostId) {
+      room.hostId = clientId;
+    }
+    const isHost = room.hostId === clientId;
 
     const existingPeers = [];
-    for (const peer of room.values()) {
+    for (const peer of room.peers.values()) {
       if (peer.id !== clientId && peer.state) {
         existingPeers.push(peer.state);
       }
@@ -184,12 +191,13 @@ export function attachMultiplayerRelay(httpServer, path = '/ws-mp') {
       type: 'welcome',
       id: clientId,
       room: roomId,
-      count: room.size,
+      isHost,
+      count: room.peers.size,
       peers: existingPeers,
     });
-    broadcastToRoom(roomId, clientId, { type: 'room_info', count: room.size });
+    broadcastToRoom(roomId, clientId, { type: 'room_info', count: room.peers.size });
     console.log(
-      `[MP] + ${clientId} verbunden (Raum "${roomId}" · ${room.size} Spieler · ${req.socket.remoteAddress ?? 'unbekannt'})`
+      `[MP] + ${clientId} verbunden (Raum "${roomId}" · ${room.peers.size} Spieler · ${isHost ? 'HOST' : 'Gast'} · ${req.socket.remoteAddress ?? 'unbekannt'})`
     );
 
     let rxBuffer = head && head.length > 0 ? Buffer.from(head) : Buffer.alloc(0);
@@ -198,12 +206,20 @@ export function attachMultiplayerRelay(httpServer, path = '/ws-mp') {
     const cleanup = () => {
       if (cleanedUp) return;
       cleanedUp = true;
-      room.delete(clientId);
-      console.log(`[MP] - ${clientId} getrennt (Raum "${roomId}" · ${room.size} Spieler)`);
-      if (room.size === 0) {
+      room.peers.delete(clientId);
+      console.log(`[MP] - ${clientId} getrennt (Raum "${roomId}" · ${room.peers.size} Spieler)`);
+      if (room.peers.size === 0) {
         rooms.delete(roomId);
       } else {
-        broadcastToRoom(roomId, clientId, { type: 'leave', id: clientId, count: room.size });
+        if (room.hostId === clientId) {
+          const nextHost = room.peers.values().next().value;
+          room.hostId = nextHost ? nextHost.id : null;
+          if (nextHost) {
+            sendJson(nextHost.socket, { type: 'host', isHost: true });
+            console.log(`[MP] ★ ${nextHost.id} ist neuer Host in Raum "${roomId}"`);
+          }
+        }
+        broadcastToRoom(roomId, clientId, { type: 'leave', id: clientId, count: room.peers.size });
       }
     };
 
@@ -254,10 +270,16 @@ export function attachMultiplayerRelay(httpServer, path = '/ws-mp') {
         }
         if (!msg || typeof msg !== 'object') continue;
 
-        if (msg.type === 'state' && msg.state && typeof msg.state === 'object') {
+        if (msg.type === 'ping' && typeof msg.t === 'number') {
+          sendJson(socket, { type: 'pong', t: msg.t });
+        } else if (msg.type === 'state' && msg.state && typeof msg.state === 'object') {
           const stamped = { ...msg.state, id: clientId };
           client.state = stamped;
-          broadcastToRoom(roomId, clientId, { type: 'state', state: stamped });
+          broadcastToRoom(roomId, clientId, { type: 'state', state: stamped }, true);
+        } else if (msg.type === 'traffic' && Array.isArray(msg.cars)) {
+          if (room.hostId === clientId) {
+            broadcastToRoom(roomId, clientId, { type: 'traffic', cars: msg.cars }, true);
+          }
         } else if (msg.type === 'event' && typeof msg.kind === 'string') {
           broadcastToRoom(roomId, clientId, {
             type: 'event',
@@ -277,7 +299,7 @@ export function attachMultiplayerRelay(httpServer, path = '/ws-mp') {
   return () => {
     httpServer.off('upgrade', onUpgrade);
     for (const room of rooms.values()) {
-      for (const peer of room.values()) {
+      for (const peer of room.peers.values()) {
         peer.socket.destroy();
       }
     }

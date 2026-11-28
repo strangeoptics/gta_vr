@@ -2,19 +2,36 @@ import type {
   MultiplayerConnectionStatus,
   NetPlayerEventKind,
   NetPlayerState,
+  NetTrafficCarTuple,
   ServerMessage,
 } from './MultiplayerTypes';
 
 export interface MultiplayerClientHooks {
   onStatusChange?: (status: MultiplayerConnectionStatus, room: string) => void;
-  onWelcome?: (selfId: string, room: string, peers: readonly NetPlayerState[], count: number) => void;
+  onWelcome?: (
+    selfId: string,
+    room: string,
+    peers: readonly NetPlayerState[],
+    count: number,
+    isHost: boolean
+  ) => void;
+  onHostChange?: (isHost: boolean) => void;
   onRoomCount?: (count: number) => void;
   onPeerState?: (state: NetPlayerState) => void;
+  onTrafficSnapshot?: (cars: readonly NetTrafficCarTuple[]) => void;
   onPeerLeave?: (peerId: string, count?: number) => void;
   onPeerEvent?: (peerId: string, kind: NetPlayerEventKind) => void;
 }
 
 const RECONNECT_DELAY_MS = 4000;
+const MAX_SEND_BUFFER_BYTES = 8 * 1024;
+const PING_INTERVAL_MS = 1500;
+
+export interface MultiplayerDiagnostics {
+  pingMs: number;
+  jitterMs: number;
+  rxHz: number;
+}
 
 /**
  * Lightweight WebSocket client for PALM CITY '86 prototype multiplayer.
@@ -27,7 +44,16 @@ export class MultiplayerClient {
   private selfId: string | null = null;
   private readonly room: string;
   private reconnectTimer: number | null = null;
+  private pingTimer: number | null = null;
   private disposed = false;
+
+  // Live RTT / Jitter / RX packet rate diagnostics
+  private pingMs = 0;
+  private jitterMs = 0;
+  private lastRttMs = -1;
+  private rxCountWindow = 0;
+  private rxWindowStartMs = 0;
+  private rxHz = 0;
 
   constructor(private readonly hooks: MultiplayerClientHooks) {
     const params = new URLSearchParams(window.location.search);
@@ -48,6 +74,14 @@ export class MultiplayerClient {
 
   public getSelfId(): string | null {
     return this.selfId;
+  }
+
+  public getDiagnostics(): MultiplayerDiagnostics {
+    return {
+      pingMs: Math.round(this.pingMs),
+      jitterMs: Math.round(this.jitterMs),
+      rxHz: Math.round(this.rxHz),
+    };
   }
 
   public connect(): void {
@@ -83,6 +117,7 @@ export class MultiplayerClient {
         return;
       }
       this.setStatus('connected');
+      this.startPingLoop();
     });
 
     socket.addEventListener('message', (ev) => {
@@ -101,6 +136,7 @@ export class MultiplayerClient {
         this.ws = null;
       }
       this.selfId = null;
+      this.stopPingLoop();
       if (!this.disposed) {
         this.setStatus('offline');
         this.scheduleReconnect();
@@ -114,8 +150,20 @@ export class MultiplayerClient {
 
   public sendState(state: Omit<NetPlayerState, 'id'>): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    // Drop stale snapshot if local WebSocket send queue is backed up (prevents Wi-Fi lag buildup)
+    if (this.ws.bufferedAmount > MAX_SEND_BUFFER_BYTES) return;
     try {
       this.ws.send(JSON.stringify({ type: 'state', state }));
+    } catch {
+      // Ignore transient send errors
+    }
+  }
+
+  public sendTrafficSnapshot(cars: readonly NetTrafficCarTuple[]): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (this.ws.bufferedAmount > MAX_SEND_BUFFER_BYTES) return;
+    try {
+      this.ws.send(JSON.stringify({ type: 'traffic', cars }));
     } catch {
       // Ignore transient send errors
     }
@@ -132,6 +180,7 @@ export class MultiplayerClient {
 
   public dispose(): void {
     this.disposed = true;
+    this.stopPingLoop();
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -160,20 +209,78 @@ export class MultiplayerClient {
     }, RECONNECT_DELAY_MS);
   }
 
+  private startPingLoop(): void {
+    this.stopPingLoop();
+    this.lastRttMs = -1;
+    this.rxCountWindow = 0;
+    this.rxWindowStartMs = performance.now();
+    this.sendPing();
+    this.pingTimer = window.setInterval(() => {
+      this.sendPing();
+    }, PING_INTERVAL_MS);
+  }
+
+  private stopPingLoop(): void {
+    if (this.pingTimer !== null) {
+      window.clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
+    this.pingMs = 0;
+    this.jitterMs = 0;
+    this.rxHz = 0;
+  }
+
+  private sendPing(): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    try {
+      this.ws.send(JSON.stringify({ type: 'ping', t: performance.now() }));
+    } catch {
+      // ignore
+    }
+  }
+
   private handleMessage(msg: ServerMessage): void {
     if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'pong' && typeof msg.t === 'number') {
+      const rtt = Math.max(0, performance.now() - msg.t);
+      if (this.lastRttMs < 0) {
+        this.pingMs = rtt;
+        this.jitterMs = 0;
+      } else {
+        const diff = Math.abs(rtt - this.lastRttMs);
+        this.pingMs = this.pingMs * 0.75 + rtt * 0.25;
+        this.jitterMs = this.jitterMs * 0.75 + diff * 0.25;
+      }
+      this.lastRttMs = rtt;
+      return;
+    }
     if (msg.type === 'welcome') {
       this.selfId = msg.id;
       const peers = Array.isArray(msg.peers) ? msg.peers : [];
       const count = typeof msg.count === 'number' ? msg.count : peers.length + 1;
-      console.info(`[MP] Verbunden (ID: ${msg.id}, Raum: "${msg.room}", Spieler: ${count})`);
-      this.hooks.onWelcome?.(msg.id, msg.room, peers, count);
+      const isHost = Boolean(msg.isHost);
+      console.info(
+        `[MP] Verbunden (ID: ${msg.id}, Raum: "${msg.room}", ${isHost ? 'HOST' : 'Gast'}, Spieler: ${count})`
+      );
+      this.hooks.onWelcome?.(msg.id, msg.room, peers, count, isHost);
+    } else if (msg.type === 'host') {
+      this.hooks.onHostChange?.(Boolean(msg.isHost));
     } else if (msg.type === 'room_info' && typeof msg.count === 'number') {
       this.hooks.onRoomCount?.(msg.count);
     } else if (msg.type === 'state' && msg.state) {
       if (msg.state.id && msg.state.id !== this.selfId) {
+        const now = performance.now();
+        this.rxCountWindow++;
+        const elapsed = now - this.rxWindowStartMs;
+        if (elapsed >= 1000) {
+          this.rxHz = (this.rxCountWindow * 1000) / elapsed;
+          this.rxCountWindow = 0;
+          this.rxWindowStartMs = now;
+        }
         this.hooks.onPeerState?.(msg.state);
       }
+    } else if (msg.type === 'traffic' && Array.isArray(msg.cars)) {
+      this.hooks.onTrafficSnapshot?.(msg.cars);
     } else if (msg.type === 'leave' && typeof msg.id === 'string') {
       this.hooks.onPeerLeave?.(msg.id, msg.count);
     } else if (msg.type === 'event' && typeof msg.id === 'string') {

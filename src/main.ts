@@ -53,7 +53,7 @@ import { PoliceSystem } from './police/PoliceSystem';
 import { CarExportController } from './world/harbor/CarExportController';
 import { PayNSprayController } from './world/paynspray/PayNSprayController';
 import { RemotePlayerManager } from './net/RemotePlayerManager';
-import type { NetPlayerState } from './net/MultiplayerTypes';
+import type { NetPlayerState, NetVehicleState } from './net/MultiplayerTypes';
 
 function setupRendererAndPostFx(
   canvas: HTMLCanvasElement,
@@ -501,7 +501,25 @@ function bootstrap(): () => void {
 
   const remotePlayers = new RemotePlayerManager(scene, {
     onToast: showToast,
+    onTrafficSnapshot: (cars) => vehicles.applyRemoteTrafficSnapshot(cars),
   });
+  const localNetVehicleScratch: NetVehicleState = {
+    id: '',
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    speed: 0,
+    steerAngle: 0,
+    sirenOn: false,
+    airborne: false,
+    crankAngle: 0,
+    bikeLean: 0,
+    isBicycle: false,
+    height: 1.5,
+    health: 100,
+    destroyed: false,
+  };
   const localNetStateScratch: Omit<NetPlayerState, 'id'> = {
     name: session.getActiveProfile().name,
     x: player.position.x,
@@ -513,6 +531,7 @@ function bootstrap(): () => void {
     seated: false,
     swimming: false,
     inVehicle: false,
+    vehicle: null,
     spacesuit: false,
     outfitId: player.avatar.getOutfitId(),
     weaponId: player.avatar.getWeaponId(),
@@ -1474,6 +1493,10 @@ function bootstrap(): () => void {
           carExport.update(dt);
         }
 
+        // Sync remote multiplayer vehicles & host AI traffic mode BEFORE vehicles.update()
+        vehicles.setRemoteTrafficMode(remotePlayers.isRemoteTrafficGuest());
+        vehicles.syncRemoteVehicles(remotePlayers.getRemoteVehicles());
+
         if (vessels.isPiloting()) {
           if (inVr && !wasPilotingInVr) {
             captureVrSeatAnchor();
@@ -1551,6 +1574,29 @@ function bootstrap(): () => void {
           }
           if (vrDriveByActive && inputController.isFireHeld && weaponCombat.canFire()) {
             triggerWeaponFire();
+          }
+        } else if (vehicles.isPassenger()) {
+          if (inVr && !wasPilotingInVr) {
+            captureVrSeatAnchor();
+            wasPilotingInVr = true;
+          }
+          vehicles.update(
+            dt,
+            elapsed,
+            input,
+            world,
+            camera,
+            { onFluxReady: gameplayEvents.drivingCallbacks.onFluxReady },
+            inVr ? vr.cameraRig : undefined,
+            inVr ? vrSeatPose : undefined
+          );
+          vessels.setEra(world.getEra());
+          vessels.update(dt, elapsed, input, camera);
+          const pCar = vehicles.getPassengerVehicle();
+          if (pCar) {
+            focusPos.set(pCar.x, pCar.y, pCar.z);
+          } else {
+            focusPos.copy(player.position);
           }
         } else {
           activeVehicleObstacles.length = 0;
@@ -1882,7 +1928,9 @@ function bootstrap(): () => void {
     }
     lastRadioWantedLevel = currentWantedLevel;
 
-    const inRadioVehicle = (vehicles.isDriving() && !activeCar?.isBicycle) || vessels.isPiloting();
+    const inRadioVehicle =
+      ((vehicles.isDriving() || vehicles.isPassenger()) && !activeCar?.isBicycle) ||
+      vessels.isPiloting();
     const kittSubtitle = paused ? null : kittAi.update(dt);
     carRadioCtxScratch.paused = paused;
     carRadioCtxScratch.in1986Era = currentEra === '1986';
@@ -1929,17 +1977,42 @@ function bootstrap(): () => void {
     localNetStateScratch.grounded = player.body.grounded;
     localNetStateScratch.seated = player.isSeated();
     localNetStateScratch.swimming = player.isSwimming();
-    localNetStateScratch.inVehicle = isPilotingAny;
+    localNetStateScratch.inVehicle = isPilotingAny || vehicles.isPassenger();
+    if (activeCar) {
+      localNetVehicleScratch.id = activeCar.id;
+      localNetVehicleScratch.x = activeCar.x;
+      localNetVehicleScratch.y = activeCar.y;
+      localNetVehicleScratch.z = activeCar.z;
+      localNetVehicleScratch.yaw = activeCar.yaw;
+      localNetVehicleScratch.speed = activeCar.speed;
+      localNetVehicleScratch.steerAngle = activeCar.steerAngle;
+      localNetVehicleScratch.sirenOn = activeCar.sirenOn;
+      localNetVehicleScratch.airborne = activeCar.airborne;
+      localNetVehicleScratch.crankAngle = activeCar.crankAngle;
+      localNetVehicleScratch.bikeLean = activeCar.bikeLean;
+      localNetVehicleScratch.isBicycle = activeCar.isBicycle;
+      localNetVehicleScratch.height = activeCar.height;
+      localNetVehicleScratch.health = activeCar.health;
+      localNetVehicleScratch.destroyed = activeCar.destroyed;
+      localNetStateScratch.vehicle = localNetVehicleScratch;
+    } else {
+      localNetStateScratch.vehicle = null;
+    }
     localNetStateScratch.spacesuit = player.hasSpacesuit();
     localNetStateScratch.outfitId = player.avatar.getOutfitId();
     localNetStateScratch.appearance = player.avatar.getAppearance();
     localNetStateScratch.weaponId = equippedWeaponId;
     localNetStateScratch.era = currentEra;
     remotePlayers.update(dt, currentEra, localNetStateScratch);
+    remotePlayers.sendTrafficIfHost(dt, () => vehicles.getTrafficSnapshot());
     const mpStatus = remotePlayers.getStatusSnapshot();
+    const mpDiagText =
+      mpStatus.remoteCount > 0
+        ? ` · ${mpStatus.pingMs}ms (±${mpStatus.jitterMs}ms · ${mpStatus.rxHz}Hz)`
+        : ` · ${mpStatus.pingMs}ms`;
     const multiplayerLabel =
       mpStatus.status === 'connected'
-        ? `🌐 Online · ${mpStatus.remoteCount + 1} Spieler`
+        ? `🌐 Online · ${mpStatus.remoteCount + 1} Spieler${mpStatus.isHost && mpStatus.remoteCount > 0 ? ' · Host' : ''}${mpDiagText}`
         : null;
 
     if (!inVr) {
@@ -1961,7 +2034,7 @@ function bootstrap(): () => void {
           weaponAmmo,
           zoneName,
           promptText,
-          inVehicle: isPilotingAny,
+          inVehicle: isPilotingAny || vehicles.isPassenger(),
           isBicycle: activeCar?.isBicycle ?? false,
           isDelorean: activeCar?.isDelorean ?? false,
           isKitt: activeCar?.isKitt ?? false,

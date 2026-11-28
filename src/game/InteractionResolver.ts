@@ -137,6 +137,16 @@ export class InteractionResolver {
       return;
     }
 
+    if (vehicles.isPassenger()) {
+      const exitSpot = vehicles.exitPassenger(world);
+      if (exitSpot) {
+        player.teleport(exitSpot.x, exitSpot.y, exitSpot.z, exitSpot.yaw);
+        player.setActive(true);
+        audio.playUiClick();
+      }
+      return;
+    }
+
     if (vehicles.isDriving()) {
       if (payNSpray?.isVehicleInTriggerZone()) {
         return;
@@ -168,6 +178,17 @@ export class InteractionResolver {
       player.avatar.triggerAttack();
       audio.playHoodWrench();
       vehicles.spawnHoodRepairSparks(hoodCar);
+      return;
+    }
+
+    const passengerCandidate = vehicles.getNearestPassengerVehicle(player.position);
+    if (passengerCandidate) {
+      player.setActive(false);
+      vehicles.enterAsPassenger(passengerCandidate.vehicle, camera.position);
+      audio.playUiClick();
+      showToast(
+        `🚗 Beifahrer bei ${passengerCandidate.driverName} (${passengerCandidate.vehicle.name}) · [F] Aussteigen`
+      );
       return;
     }
 
@@ -294,6 +315,17 @@ export class InteractionResolver {
         : `[F] Zum Hafen-Liegeplatz & Aussteigen — ${activeVessel.name} · [Shift] Schiffshorn`;
     }
 
+    if (vehicles.isPassenger()) {
+      const pv = vehicles.getPassengerVehicle();
+      if (pv) {
+        const driver = vehicles.getRemoteDriverName(pv.id);
+        return driver
+          ? `[F] Aussteigen — Beifahrer bei ${driver} (${pv.name})`
+          : `[F] Aussteigen — Beifahrer (${pv.name})`;
+      }
+      return '[F] Aussteigen';
+    }
+
     if (vehicles.isDriving()) {
       const inDinoEra = world.getEra() === 'cretaceous';
       if (!inDinoEra) {
@@ -357,6 +389,11 @@ export class InteractionResolver {
     const hoodCar = vehicles.getNearestRepairableHood(player.position);
     if (hoodCar) {
       return `🔧 [F] An der Motorhaube reparieren — ${hoodCar.name} (${hoodCar.health}%)`;
+    }
+
+    const passengerCandidate = vehicles.getNearestPassengerVehicle(player.position);
+    if (passengerCandidate) {
+      return `🚗 [F] Mitfahren bei ${passengerCandidate.driverName} — ${passengerCandidate.vehicle.name}`;
     }
 
     const nearestCar = vehicles.getNearestEnterable(player.position);

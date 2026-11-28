@@ -20,6 +20,12 @@ export default defineConfig(({ mode }) => ({
             return 'three-core';
           }
           if (
+            id.includes('/src/net/') ||
+            id.includes('\\src\\net\\')
+          ) {
+            return 'multiplayer';
+          }
+          if (
             id.includes('/src/world/kit/') ||
             id.includes('\\src\\world\\kit\\') ||
             id.includes('/src/engine/') ||

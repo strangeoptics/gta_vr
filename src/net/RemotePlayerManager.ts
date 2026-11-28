@@ -15,11 +15,35 @@ import type {
   MultiplayerStatusSnapshot,
   NetPlayerEventKind,
   NetPlayerState,
+  NetTrafficCarTuple,
+  NetVehicleState,
 } from './MultiplayerTypes';
 
-const SEND_INTERVAL_SEC = 1 / 20; // 20 Hz state sync
-const TELEPORT_SNAP_DIST_SQ = 18 * 18;
+const SEND_INTERVAL_SEC = 1 / 20; // 20 Hz (50 ms) sweet spot for ~80 ms snapshot interpolation
+const TRAFFIC_SEND_INTERVAL_SEC = 1 / 6; // 6 Hz host AI traffic sync
+const APPEARANCE_HEARTBEAT_SEC = 5.0;
+const SNAPSHOT_BUFFER_CAP = 10;
+const BASE_INTERP_DELAY_MS = 85;
+const MAX_INTERP_DELAY_MS = 220;
+const MAX_EXTRAPOLATION_MS = 120;
+const TELEPORT_SNAP_DIST_SQ = 26 * 26;
 const MAX_REMOTE_PLAYERS = 8;
+
+function round3(n: number): number {
+  return Math.round(n * 1000) / 1000;
+}
+
+interface PeerSnapshot {
+  t: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  speed: number;
+  steerAngle: number;
+  crankAngle: number;
+  bikeLean: number;
+}
 
 interface RemotePeerEntry {
   readonly id: string;
@@ -27,6 +51,10 @@ interface RemotePeerEntry {
   readonly nameTagSprite: THREE.Sprite;
   readonly nameTagTexture: THREE.CanvasTexture;
   readonly nameTagMat: THREE.SpriteMaterial;
+  readonly snapshots: PeerSnapshot[];
+  snapCount: number;
+  clockOffsetMs: number;
+  clockInitialized: boolean;
   name: string;
   outfitId: OutfitId;
   appearanceKey: string;
@@ -37,19 +65,22 @@ interface RemotePeerEntry {
   seated: boolean;
   swimming: boolean;
   inVehicle: boolean;
+  hasVehicle: boolean;
+  readonly vehicleState: NetVehicleState;
+  readonly predictedVehicle: NetVehicleState;
   speed: number;
   currentX: number;
   currentY: number;
   currentZ: number;
   currentYaw: number;
-  targetX: number;
-  targetY: number;
-  targetZ: number;
-  targetYaw: number;
+  currentSteer: number;
+  currentCrank: number;
+  currentLean: number;
 }
 
 export interface RemotePlayerManagerHooks {
   onToast?: (message: string) => void;
+  onTrafficSnapshot?: (cars: readonly NetTrafficCarTuple[]) => void;
 }
 
 /**
@@ -61,11 +92,50 @@ export class RemotePlayerManager {
   private readonly client: MultiplayerClient;
   private readonly peers = new Map<string, RemotePeerEntry>();
   private readonly minimapMarkers: MinimapRemotePlayerMarker[] = [];
+  private readonly remoteVehicleList: NetVehicleState[] = [];
 
   private sendAccum = SEND_INTERVAL_SEC;
+  private trafficSendAccum = 0;
+  private appearanceSendTimer = APPEARANCE_HEARTBEAT_SEC;
+  private lastSentAppearanceKey = '';
   private status: MultiplayerConnectionStatus = 'offline';
   private room = 'palm86';
+  private isHost = false;
   private serverRoomCount = 1;
+  private readonly outgoingVehicleScratch: NetVehicleState = {
+    id: '',
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    speed: 0,
+    steerAngle: 0,
+    sirenOn: false,
+    airborne: false,
+    crankAngle: 0,
+    bikeLean: 0,
+    isBicycle: false,
+    height: 1.5,
+    health: 100,
+    destroyed: false,
+  };
+  private readonly outgoingStateScratch: Omit<NetPlayerState, 'id'> = {
+    name: '',
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    speed: 0,
+    grounded: true,
+    seated: false,
+    swimming: false,
+    inVehicle: false,
+    vehicle: null,
+    spacesuit: false,
+    outfitId: 'ocean-classic',
+    weaponId: 'none',
+    era: '1986',
+  };
 
   constructor(
     scene: THREE.Scene,
@@ -83,25 +153,40 @@ export class RemotePlayerManager {
         if (status === 'connected') {
           this.sendAccum = SEND_INTERVAL_SEC;
         } else if (wasConnected && status === 'offline') {
+          this.isHost = false;
           this.serverRoomCount = 1;
           this.clearAllPeers();
         }
       },
-      onWelcome: (_selfId, room, existingPeers, count) => {
+      onWelcome: (_selfId, room, existingPeers, count, isHost) => {
         this.room = room;
+        this.isHost = isHost;
         this.serverRoomCount = Math.max(1, count);
         this.sendAccum = SEND_INTERVAL_SEC;
+        this.appearanceSendTimer = APPEARANCE_HEARTBEAT_SEC;
         this.clearAllPeers();
         for (let i = 0; i < existingPeers.length; i++) {
           this.upsertPeer(existingPeers[i], false);
         }
       },
+      onHostChange: (isHost) => {
+        this.isHost = isHost;
+        if (isHost) {
+          this.hooks.onToast?.('🌐 Du bist jetzt Host — der KI-Verkehr läuft über dich.');
+        }
+      },
       onRoomCount: (count) => {
         this.serverRoomCount = Math.max(1, count);
         this.sendAccum = SEND_INTERVAL_SEC;
+        this.appearanceSendTimer = APPEARANCE_HEARTBEAT_SEC;
       },
       onPeerState: (state) => {
         this.upsertPeer(state, true);
+      },
+      onTrafficSnapshot: (cars) => {
+        if (!this.isHost) {
+          this.hooks.onTrafficSnapshot?.(cars);
+        }
       },
       onPeerLeave: (peerId, count) => {
         if (typeof count === 'number') {
@@ -121,11 +206,39 @@ export class RemotePlayerManager {
   }
 
   public getStatusSnapshot(): MultiplayerStatusSnapshot {
+    const diag = this.client.getDiagnostics();
     return {
       status: this.status,
       room: this.room,
+      isHost: this.isHost,
       remoteCount: Math.max(this.peers.size, this.serverRoomCount - 1),
+      pingMs: diag.pingMs,
+      jitterMs: diag.jitterMs,
+      rxHz: diag.rxHz,
     };
+  }
+
+  public isRemoteTrafficGuest(): boolean {
+    return this.status === 'connected' && !this.isHost;
+  }
+
+  /** Broadcasts the host's AI traffic snapshot at 12 Hz when at least one other player is in the room. */
+  public sendTrafficIfHost(
+    dt: number,
+    getSnapshot: () => readonly NetTrafficCarTuple[]
+  ): void {
+    if (this.status !== 'connected' || !this.isHost || this.serverRoomCount <= 1) return;
+    this.trafficSendAccum += dt;
+    if (this.trafficSendAccum >= TRAFFIC_SEND_INTERVAL_SEC) {
+      this.trafficSendAccum = Math.min(
+        TRAFFIC_SEND_INTERVAL_SEC,
+        this.trafficSendAccum - TRAFFIC_SEND_INTERVAL_SEC
+      );
+      const snap = getSnapshot();
+      if (snap.length > 0) {
+        this.client.sendTrafficSnapshot(snap);
+      }
+    }
   }
 
   public sendLocalEvent(kind: NetPlayerEventKind): void {
@@ -137,48 +250,144 @@ export class RemotePlayerManager {
     localEra: TimeEra,
     localState: Omit<NetPlayerState, 'id'>
   ): void {
-    // 1. Broadcast local player state at 20 Hz when connected
+    // 1. Broadcast compact local player state at 30 Hz (jitter-free accumulator)
     if (this.status === 'connected') {
       this.sendAccum += dt;
+      this.appearanceSendTimer += dt;
       if (this.sendAccum >= SEND_INTERVAL_SEC) {
-        this.sendAccum = 0;
-        this.client.sendState(localState);
+        this.sendAccum = Math.min(SEND_INTERVAL_SEC, this.sendAccum - SEND_INTERVAL_SEC);
+        const out = this.outgoingStateScratch;
+        out.t = Math.round(performance.now());
+        out.name = localState.name;
+        out.x = round3(localState.x);
+        out.y = round3(localState.y);
+        out.z = round3(localState.z);
+        out.yaw = round3(localState.yaw);
+        out.speed = round3(localState.speed);
+        out.grounded = localState.grounded;
+        out.seated = localState.seated;
+        out.swimming = localState.swimming;
+        out.inVehicle = localState.inVehicle;
+        out.spacesuit = localState.spacesuit;
+        out.outfitId = localState.outfitId;
+        out.weaponId = localState.weaponId;
+        out.era = localState.era;
+
+        if (localState.vehicle) {
+          const ov = this.outgoingVehicleScratch;
+          const sv = localState.vehicle;
+          ov.id = sv.id;
+          ov.x = round3(sv.x);
+          ov.y = round3(sv.y);
+          ov.z = round3(sv.z);
+          ov.yaw = round3(sv.yaw);
+          ov.speed = round3(sv.speed);
+          ov.steerAngle = round3(sv.steerAngle);
+          ov.sirenOn = sv.sirenOn;
+          ov.airborne = sv.airborne;
+          ov.crankAngle = round3(sv.crankAngle);
+          ov.bikeLean = round3(sv.bikeLean);
+          ov.isBicycle = sv.isBicycle;
+          ov.height = sv.height !== undefined ? round3(sv.height) : 1.5;
+          ov.health = Math.round(sv.health);
+          ov.destroyed = sv.destroyed;
+          out.vehicle = ov;
+        } else {
+          out.vehicle = null;
+        }
+
+        const appKey = localState.appearance
+          ? this.appearanceSignature(localState.appearance)
+          : '';
+        if (
+          localState.appearance &&
+          (appKey !== this.lastSentAppearanceKey ||
+            this.appearanceSendTimer >= APPEARANCE_HEARTBEAT_SEC)
+        ) {
+          out.appearance = localState.appearance;
+          this.lastSentAppearanceKey = appKey;
+          this.appearanceSendTimer = 0;
+        } else {
+          out.appearance = undefined;
+        }
+
+        this.client.sendState(out);
       }
     }
 
-    // 2. Smoothly interpolate & animate all remote avatars (zero allocations)
-    const posLerp = Math.min(1, dt * 14);
-    const yawLerp = Math.min(1, dt * 16);
+    // 2. Sample timestamped snapshot interpolation buffer for every remote peer (zero allocations)
+    const nowMs = performance.now();
+    const diag = this.client.getDiagnostics();
+    const interpDelayMs = THREE.MathUtils.clamp(
+      BASE_INTERP_DELAY_MS + diag.jitterMs * 1.6,
+      70,
+      MAX_INTERP_DELAY_MS
+    );
     let markerCount = 0;
+    this.remoteVehicleList.length = 0;
 
     for (const peer of this.peers.values()) {
       const sameEra = peer.era === localEra;
-      const shouldShow = sameEra && !peer.inVehicle;
-      peer.avatar.setVisible(shouldShow);
+      const ridingBicycle = sameEra && peer.hasVehicle && peer.vehicleState.isBicycle;
+      const drivingCar = sameEra && peer.hasVehicle && !peer.vehicleState.isBicycle;
+      const shouldShowAvatar = sameEra && (!peer.inVehicle || ridingBicycle);
+      peer.avatar.setVisible(shouldShowAvatar);
+      peer.nameTagSprite.visible = sameEra;
 
-      const dx = peer.targetX - peer.currentX;
-      const dy = peer.targetY - peer.currentY;
-      const dz = peer.targetZ - peer.currentZ;
-      const distSq = dx * dx + dy * dy + dz * dz;
+      const prevYaw = peer.currentYaw;
+      this.samplePeerBuffer(peer, nowMs - peer.clockOffsetMs - interpDelayMs);
 
-      if (distSq > TELEPORT_SNAP_DIST_SQ) {
-        peer.currentX = peer.targetX;
-        peer.currentY = peer.targetY;
-        peer.currentZ = peer.targetZ;
-        peer.currentYaw = peer.targetYaw;
-      } else {
-        peer.currentX += dx * posLerp;
-        peer.currentY += dy * posLerp;
-        peer.currentZ += dz * posLerp;
-        const deltaYaw = wrapAngle(peer.targetYaw - peer.currentYaw);
-        peer.currentYaw = wrapAngle(peer.currentYaw + deltaYaw * yawLerp);
+      if (sameEra && peer.hasVehicle) {
+        const pv = peer.predictedVehicle;
+        const sv = peer.vehicleState;
+        pv.id = sv.id;
+        pv.driverName = peer.name;
+        pv.x = peer.currentX;
+        pv.y = peer.currentY;
+        pv.z = peer.currentZ;
+        pv.yaw = peer.currentYaw;
+        pv.speed = peer.speed;
+        pv.steerAngle = peer.currentSteer;
+        pv.sirenOn = sv.sirenOn;
+        pv.airborne = sv.airborne;
+        pv.crankAngle = peer.currentCrank;
+        pv.bikeLean = peer.currentLean;
+        pv.isBicycle = sv.isBicycle;
+        pv.height = sv.height;
+        pv.health = sv.health;
+        pv.destroyed = sv.destroyed;
+        this.remoteVehicleList.push(pv);
       }
 
-      if (shouldShow) {
+      if (ridingBicycle) {
         peer.avatar.root.position.set(peer.currentX, peer.currentY, peer.currentZ);
-        peer.avatar.root.rotation.y = peer.currentYaw;
-        const turnRate = wrapAngle(peer.targetYaw - peer.currentYaw) * 4;
+        peer.avatar.root.rotation.set(0, peer.currentYaw, peer.currentLean);
+        peer.avatar.updateCycling(
+          dt,
+          peer.currentCrank,
+          peer.currentSteer,
+          peer.speed,
+          peer.vehicleState.airborne,
+          Math.abs(peer.speed) > 10.5
+        );
+        peer.nameTagSprite.position.set(peer.currentX, peer.currentY + 2.05, peer.currentZ);
+      } else if (shouldShowAvatar) {
+        peer.avatar.root.position.set(peer.currentX, peer.currentY, peer.currentZ);
+        peer.avatar.root.rotation.set(0, peer.currentYaw, 0);
+        const turnRate = dt > 1e-4 ? wrapAngle(peer.currentYaw - prevYaw) / dt : 0;
         peer.avatar.update(dt, peer.speed, peer.grounded, turnRate, peer.seated, peer.swimming);
+        peer.nameTagSprite.position.set(peer.currentX, peer.currentY + 2.08, peer.currentZ);
+      } else if (drivingCar) {
+        // Float neon nameplate cleanly above the driven vehicle's roof (including tall RVs like Fleetwood Bounder)
+        const roofHeight = peer.vehicleState.height ?? 1.5;
+        peer.nameTagSprite.position.set(
+          peer.currentX,
+          peer.currentY + Math.max(1.3, roofHeight) + 0.65,
+          peer.currentZ
+        );
+      } else if (peer.inVehicle) {
+        // Remote peer riding as passenger: stack nameplate cleanly above the driver's nameplate
+        peer.nameTagSprite.position.set(peer.currentX, peer.currentY + 2.65, peer.currentZ);
       }
 
       if (sameEra) {
@@ -198,6 +407,10 @@ export class RemotePlayerManager {
     this.minimapMarkers.length = markerCount;
   }
 
+  public getRemoteVehicles(): readonly NetVehicleState[] {
+    return this.remoteVehicleList;
+  }
+
   public getMinimapMarkers(): readonly MinimapRemotePlayerMarker[] {
     return this.minimapMarkers;
   }
@@ -212,23 +425,192 @@ export class RemotePlayerManager {
     return `${a.bodyType}|${a.outfitStyle}|${a.fabricPattern}|${a.shirtHex}|${a.innerTeeHex}|${a.pantsHex}|${a.shoeHex}|${a.skinHex}|${a.hairHex}|${a.hairStyle}|${a.glassesStyle}|${a.beardStyle}|${a.hasCap ? 1 : 0}|${a.capHex}|${a.hasWatch ? 1 : 0}`;
   }
 
+  private pushSnapshot(
+    peer: RemotePeerEntry,
+    nowMs: number,
+    srcT: number,
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    speed: number,
+    steerAngle: number,
+    crankAngle: number,
+    bikeLean: number
+  ): void {
+    const sampleOffset = nowMs - srcT;
+    if (!peer.clockInitialized || Math.abs(sampleOffset - peer.clockOffsetMs) > 1500) {
+      peer.clockOffsetMs = sampleOffset;
+      peer.clockInitialized = true;
+      peer.snapCount = 0;
+    } else {
+      // Track lowest-latency baseline quickly and drift slowly upward to absorb jitter smoothly
+      const rate = sampleOffset < peer.clockOffsetMs ? 0.25 : 0.025;
+      peer.clockOffsetMs += (sampleOffset - peer.clockOffsetMs) * rate;
+    }
+
+    if (peer.snapCount > 0) {
+      const latest = peer.snapshots[peer.snapCount - 1];
+      if (srcT <= latest.t) return; // Ignore out-of-order / duplicate timestamp
+      const dx = x - latest.x;
+      const dy = y - latest.y;
+      const dz = z - latest.z;
+      if (dx * dx + dy * dy + dz * dz > TELEPORT_SNAP_DIST_SQ) {
+        peer.snapCount = 0;
+      }
+    }
+
+    let slot: PeerSnapshot;
+    if (peer.snapCount < SNAPSHOT_BUFFER_CAP) {
+      slot = peer.snapshots[peer.snapCount];
+      peer.snapCount++;
+    } else {
+      // Shift oldest slot to back without allocating
+      slot = peer.snapshots[0];
+      for (let i = 0; i < SNAPSHOT_BUFFER_CAP - 1; i++) {
+        peer.snapshots[i] = peer.snapshots[i + 1];
+      }
+      peer.snapshots[SNAPSHOT_BUFFER_CAP - 1] = slot;
+    }
+
+    slot.t = srcT;
+    slot.x = x;
+    slot.y = y;
+    slot.z = z;
+    slot.yaw = yaw;
+    slot.speed = speed;
+    slot.steerAngle = steerAngle;
+    slot.crankAngle = crankAngle;
+    slot.bikeLean = bikeLean;
+  }
+
+  private samplePeerBuffer(peer: RemotePeerEntry, renderT: number): void {
+    const n = peer.snapCount;
+    if (n === 0) return;
+
+    const first = peer.snapshots[0];
+    if (n === 1 || renderT <= first.t) {
+      peer.currentX = first.x;
+      peer.currentY = first.y;
+      peer.currentZ = first.z;
+      peer.currentYaw = first.yaw;
+      peer.speed = first.speed;
+      peer.currentSteer = first.steerAngle;
+      peer.currentCrank = first.crankAngle;
+      peer.currentLean = first.bikeLean;
+      return;
+    }
+
+    const last = peer.snapshots[n - 1];
+    if (renderT >= last.t) {
+      // Gentle bounded extrapolation using the actual measured velocity between the last 2 real snapshots
+      const prev = peer.snapshots[n - 2];
+      const dtAB = last.t - prev.t;
+      const extraMs = Math.min(MAX_EXTRAPOLATION_MS, renderT - last.t);
+      if (dtAB >= 8 && dtAB <= 400 && extraMs > 0) {
+        const k = extraMs / dtAB;
+        peer.currentX = last.x + (last.x - prev.x) * k;
+        peer.currentY = last.y + (last.y - prev.y) * k;
+        peer.currentZ = last.z + (last.z - prev.z) * k;
+        peer.currentYaw = wrapAngle(last.yaw + wrapAngle(last.yaw - prev.yaw) * k);
+      } else {
+        peer.currentX = last.x;
+        peer.currentY = last.y;
+        peer.currentZ = last.z;
+        peer.currentYaw = last.yaw;
+      }
+      peer.speed = last.speed;
+      peer.currentSteer = last.steerAngle;
+      peer.currentCrank = last.crankAngle;
+      peer.currentLean = last.bikeLean;
+      return;
+    }
+
+    // Standard Valve-style interpolation between two real snapshots A <= renderT <= B
+    for (let i = n - 2; i >= 0; i--) {
+      const a = peer.snapshots[i];
+      const b = peer.snapshots[i + 1];
+      if (renderT >= a.t && renderT <= b.t) {
+        const span = Math.max(1, b.t - a.t);
+        const alpha = (renderT - a.t) / span;
+        peer.currentX = a.x + (b.x - a.x) * alpha;
+        peer.currentY = a.y + (b.y - a.y) * alpha;
+        peer.currentZ = a.z + (b.z - a.z) * alpha;
+        peer.currentYaw = wrapAngle(a.yaw + wrapAngle(b.yaw - a.yaw) * alpha);
+        peer.speed = a.speed + (b.speed - a.speed) * alpha;
+        peer.currentSteer = a.steerAngle + (b.steerAngle - a.steerAngle) * alpha;
+        peer.currentCrank = a.crankAngle + (b.crankAngle - a.crankAngle) * alpha;
+        peer.currentLean = a.bikeLean + (b.bikeLean - a.bikeLean) * alpha;
+        return;
+      }
+    }
+  }
+
   private upsertPeer(state: NetPlayerState, notifyJoin: boolean): void {
-    const resolvedAppearance = sanitizeAppearance(state.appearance, state.outfitId);
-    const appearanceKey = this.appearanceSignature(resolvedAppearance);
+    const nowMs = performance.now();
+    const srcT = typeof state.t === 'number' && Number.isFinite(state.t) ? state.t : nowMs;
     let peer = this.peers.get(state.id);
+    const hasIncomingAppearance = Boolean(state.appearance);
+    const resolvedAppearance = hasIncomingAppearance
+      ? sanitizeAppearance(state.appearance, state.outfitId)
+      : !peer
+        ? sanitizeAppearance(undefined, state.outfitId)
+        : null;
+    const appearanceKey = resolvedAppearance ? this.appearanceSignature(resolvedAppearance) : null;
     if (!peer) {
       if (this.peers.size >= MAX_REMOTE_PLAYERS) return;
       try {
+        const initAppearance = resolvedAppearance ?? sanitizeAppearance(undefined, state.outfitId);
+        const initKey = appearanceKey ?? this.appearanceSignature(initAppearance);
         const avatar = new PlayerAvatar(state.outfitId, state.weaponId);
-        avatar.setAppearance(resolvedAppearance);
+        avatar.setAppearance(initAppearance);
         avatar.setSpacesuit(state.spacesuit);
         avatar.root.position.set(state.x, state.y, state.z);
         avatar.root.rotation.y = state.yaw;
 
         const { sprite, texture, material } = this.createNameTagSprite(state.name);
-        sprite.position.set(0, 2.08, 0);
-        avatar.root.add(sprite);
+        sprite.position.set(state.x, state.y + 2.08, state.z);
+        this.root.add(sprite);
         this.root.add(avatar.root);
+
+        const initialVehicle: NetVehicleState = state.vehicle
+          ? { ...state.vehicle }
+          : {
+              id: '',
+              x: 0,
+              y: 0,
+              z: 0,
+              yaw: 0,
+              speed: 0,
+              steerAngle: 0,
+              sirenOn: false,
+              airborne: false,
+              crankAngle: 0,
+              bikeLean: 0,
+              isBicycle: false,
+              height: 1.5,
+              health: 100,
+              destroyed: false,
+            };
+
+        const initX = state.vehicle ? state.vehicle.x : state.x;
+        const initY = state.vehicle ? state.vehicle.y : state.y;
+        const initZ = state.vehicle ? state.vehicle.z : state.z;
+        const initYaw = state.vehicle ? state.vehicle.yaw : state.yaw;
+        const snapshots: PeerSnapshot[] = [];
+        for (let i = 0; i < SNAPSHOT_BUFFER_CAP; i++) {
+          snapshots.push({
+            t: 0,
+            x: initX,
+            y: initY,
+            z: initZ,
+            yaw: initYaw,
+            speed: 0,
+            steerAngle: 0,
+            crankAngle: 0,
+            bikeLean: 0,
+          });
+        }
 
         peer = {
           id: state.id,
@@ -236,9 +618,13 @@ export class RemotePlayerManager {
           nameTagSprite: sprite,
           nameTagTexture: texture,
           nameTagMat: material,
+          snapshots,
+          snapCount: 0,
+          clockOffsetMs: 0,
+          clockInitialized: false,
           name: state.name,
           outfitId: state.outfitId,
-          appearanceKey,
+          appearanceKey: initKey,
           weaponId: state.weaponId,
           era: state.era,
           spacesuit: state.spacesuit,
@@ -246,16 +632,31 @@ export class RemotePlayerManager {
           seated: state.seated,
           swimming: state.swimming,
           inVehicle: state.inVehicle,
-          speed: state.speed,
-          currentX: state.x,
-          currentY: state.y,
-          currentZ: state.z,
-          currentYaw: state.yaw,
-          targetX: state.x,
-          targetY: state.y,
-          targetZ: state.z,
-          targetYaw: state.yaw,
+          hasVehicle: Boolean(state.vehicle),
+          vehicleState: initialVehicle,
+          predictedVehicle: { ...initialVehicle },
+          speed: state.vehicle ? state.vehicle.speed : state.speed,
+          currentX: initX,
+          currentY: initY,
+          currentZ: initZ,
+          currentYaw: initYaw,
+          currentSteer: state.vehicle ? state.vehicle.steerAngle : 0,
+          currentCrank: state.vehicle ? state.vehicle.crankAngle : 0,
+          currentLean: state.vehicle ? state.vehicle.bikeLean : 0,
         };
+        this.pushSnapshot(
+          peer,
+          nowMs,
+          srcT,
+          initX,
+          initY,
+          initZ,
+          initYaw,
+          peer.speed,
+          peer.currentSteer,
+          peer.currentCrank,
+          peer.currentLean
+        );
         this.peers.set(state.id, peer);
         if (notifyJoin) {
           this.hooks.onToast?.(`🌐 ${state.name} ist Palm City beigetreten!`);
@@ -266,21 +667,70 @@ export class RemotePlayerManager {
       return;
     }
 
-    peer.targetX = state.x;
-    peer.targetY = state.y;
-    peer.targetZ = state.z;
-    peer.targetYaw = state.yaw;
-    peer.speed = state.speed;
+    if (state.vehicle && typeof state.vehicle.id === 'string' && state.vehicle.id.length > 0) {
+      const switchedVehicle = !peer.hasVehicle || peer.vehicleState.id !== state.vehicle.id;
+      peer.hasVehicle = true;
+      const dst = peer.vehicleState;
+      const src = state.vehicle;
+      dst.id = src.id;
+      dst.x = src.x;
+      dst.y = src.y;
+      dst.z = src.z;
+      dst.yaw = src.yaw;
+      dst.speed = src.speed;
+      dst.steerAngle = src.steerAngle;
+      dst.sirenOn = src.sirenOn;
+      dst.airborne = src.airborne;
+      dst.crankAngle = src.crankAngle;
+      dst.bikeLean = src.bikeLean;
+      dst.isBicycle = src.isBicycle;
+      dst.height = typeof src.height === 'number' && Number.isFinite(src.height) ? src.height : 1.5;
+      dst.health = src.health;
+      dst.destroyed = src.destroyed;
+      if (switchedVehicle) peer.snapCount = 0;
+      this.pushSnapshot(
+        peer,
+        nowMs,
+        srcT,
+        src.x,
+        src.y,
+        src.z,
+        src.yaw,
+        src.speed,
+        src.steerAngle,
+        src.crankAngle,
+        src.bikeLean
+      );
+    } else {
+      if (peer.hasVehicle) peer.snapCount = 0;
+      peer.hasVehicle = false;
+      this.pushSnapshot(
+        peer,
+        nowMs,
+        srcT,
+        state.x,
+        state.y,
+        state.z,
+        state.yaw,
+        state.speed,
+        0,
+        0,
+        0
+      );
+    }
     peer.grounded = state.grounded;
     peer.seated = state.seated;
     peer.swimming = state.swimming;
     peer.inVehicle = state.inVehicle;
     peer.era = state.era;
 
-    if (peer.appearanceKey !== appearanceKey) {
+    if (resolvedAppearance && appearanceKey && peer.appearanceKey !== appearanceKey) {
       peer.outfitId = state.outfitId;
       peer.appearanceKey = appearanceKey;
       peer.avatar.setAppearance(resolvedAppearance);
+    } else if (!hasIncomingAppearance && peer.outfitId !== state.outfitId) {
+      peer.outfitId = state.outfitId;
+      peer.avatar.setOutfit(state.outfitId);
     }
     if (peer.weaponId !== state.weaponId) {
       peer.weaponId = state.weaponId;
@@ -312,6 +762,7 @@ export class RemotePlayerManager {
     if (!peer) return null;
     this.peers.delete(peerId);
     this.root.remove(peer.avatar.root);
+    this.root.remove(peer.nameTagSprite);
     peer.nameTagTexture.dispose();
     peer.nameTagMat.dispose();
     return peer;
@@ -320,11 +771,13 @@ export class RemotePlayerManager {
   private clearAllPeers(): void {
     for (const peer of this.peers.values()) {
       this.root.remove(peer.avatar.root);
+      this.root.remove(peer.nameTagSprite);
       peer.nameTagTexture.dispose();
       peer.nameTagMat.dispose();
     }
     this.peers.clear();
     this.minimapMarkers.length = 0;
+    this.remoteVehicleList.length = 0;
   }
 
   private createNameTagSprite(name: string): {

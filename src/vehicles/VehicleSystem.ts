@@ -46,6 +46,7 @@ import {
   type TrafficAgentState,
   type TrafficSpawnSpec,
 } from './TrafficController';
+import type { NetTrafficCarTuple, NetVehicleState } from '../net/MultiplayerTypes';
 
 export interface VehicleCrashEvent {
   vehicle: VehicleInstance;
@@ -617,6 +618,18 @@ export class VehicleSystem {
     return this.activeVehicle !== null;
   }
 
+  public isPassenger(): boolean {
+    return this.passengerVehicle !== null;
+  }
+
+  public getPassengerVehicle(): VehicleInstance | null {
+    return this.passengerVehicle;
+  }
+
+  public getRemoteDriverName(vehicleId: string): string | null {
+    return this.remoteDriverNames.get(vehicleId) ?? null;
+  }
+
   public isControlLocked(): boolean {
     return this.controlLocked;
   }
@@ -709,8 +722,9 @@ export class VehicleSystem {
   }
 
   public getSpeedKmh(): number {
-    if (!this.activeVehicle) return 0;
-    return Math.round(Math.abs(this.activeVehicle.speed) * 3.6);
+    const v = this.activeVehicle ?? this.passengerVehicle;
+    if (!v) return 0;
+    return Math.round(Math.abs(v.speed) * 3.6);
   }
 
   public isTimeJumpReady(): boolean {
@@ -894,7 +908,54 @@ export class VehicleSystem {
   }
 
   public getNearestEnterable(playerPos: THREE.Vector3): VehicleInstance | null {
-    return this.findNearestByFilter(playerPos, (v) => !v.destroyed);
+    return this.findNearestByFilter(
+      playerPos,
+      (v) => !v.destroyed && !this.remoteControlledIds.has(v.id)
+    );
+  }
+
+  /**
+   * Returns the nearest remotely-driven car (non-bicycle) that the local player can board
+   * as a passenger with [F].
+   */
+  public getNearestPassengerVehicle(
+    playerPos: THREE.Vector3
+  ): { vehicle: VehicleInstance; driverName: string } | null {
+    const v = this.findNearestByFilter(
+      playerPos,
+      (cand) => !cand.destroyed && !cand.isBicycle && this.remoteControlledIds.has(cand.id)
+    );
+    if (!v) return null;
+    return {
+      vehicle: v,
+      driverName: this.remoteDriverNames.get(v.id) ?? 'Mitspieler',
+    };
+  }
+
+  public enterAsPassenger(vehicle: VehicleInstance, currentCameraPos: THREE.Vector3): void {
+    this.passengerVehicle = vehicle;
+    this.camPosSmoothed.copy(currentCameraPos);
+    this.camInitialized = true;
+  }
+
+  public exitPassenger(world: World): { x: number; y: number; z: number; yaw: number } | null {
+    const v = this.passengerVehicle;
+    if (!v) return null;
+    this.passengerVehicle = null;
+
+    // Exit cleanly on the right-hand (passenger) side of the vehicle
+    const rightX = Math.cos(v.yaw);
+    const rightZ = -Math.sin(v.yaw);
+    const exitX = THREE.MathUtils.clamp(v.x + rightX * 2.2, world.bounds.minX + 1, world.bounds.maxX - 1);
+    const exitZ = THREE.MathUtils.clamp(v.z + rightZ * 2.2, world.bounds.minZ + 1, world.bounds.maxZ - 1);
+    const exitY = world.getGroundHeight(exitX, exitZ, v.y);
+
+    return {
+      x: exitX,
+      y: exitY,
+      z: exitZ,
+      yaw: v.yaw + Math.PI,
+    };
   }
 
   public getNearestDestroyed(playerPos: THREE.Vector3): VehicleInstance | null {
@@ -1103,6 +1164,137 @@ export class VehicleSystem {
 
   private readonly minimapMarkerPool: MinimapVehicleMarker[] = [];
   private readonly activeMinimapMarkers: MinimapVehicleMarker[] = [];
+  private readonly remoteControlledIds = new Set<string>();
+  private readonly remoteDriverNames = new Map<string, string>();
+  private readonly vehicleById = new Map<string, VehicleInstance>();
+  private passengerVehicle: VehicleInstance | null = null;
+  private remoteTrafficMode = false;
+  private readonly remoteTrafficTargets = new Map<
+    string,
+    { x: number; z: number; yaw: number; speed: number; steer: number; ageSec: number }
+  >();
+  private readonly trafficSnapshotOut: NetTrafficCarTuple[] = [];
+
+  public setRemoteTrafficMode(enabled: boolean): void {
+    if (this.remoteTrafficMode === enabled) return;
+    this.remoteTrafficMode = enabled;
+    if (!enabled) {
+      this.remoteTrafficTargets.clear();
+    }
+  }
+
+  /** Packs all active host-simulated AI traffic vehicles into compact tuples for multiplayer broadcast. */
+  public getTrafficSnapshot(): readonly NetTrafficCarTuple[] {
+    let count = 0;
+    if (this.currentEra !== '1986') {
+      this.trafficSnapshotOut.length = 0;
+      return this.trafficSnapshotOut;
+    }
+    for (let i = 0; i < this.vehicles.length; i++) {
+      const v = this.vehicles[i];
+      if (!v.ai || v.despawned || v === this.activeVehicle || this.remoteControlledIds.has(v.id)) {
+        continue;
+      }
+      const rx = Math.round(v.x * 100) / 100;
+      const rz = Math.round(v.z * 100) / 100;
+      const ryaw = Math.round(v.yaw * 1000) / 1000;
+      const rspd = Math.round(v.speed * 100) / 100;
+      const rstr = Math.round(v.steerAngle * 1000) / 1000;
+      let tuple = this.trafficSnapshotOut[count];
+      if (!tuple) {
+        tuple = [v.id, rx, rz, ryaw, rspd, rstr];
+        this.trafficSnapshotOut[count] = tuple;
+      } else {
+        tuple[0] = v.id;
+        tuple[1] = rx;
+        tuple[2] = rz;
+        tuple[3] = ryaw;
+        tuple[4] = rspd;
+        tuple[5] = rstr;
+      }
+      count++;
+    }
+    this.trafficSnapshotOut.length = count;
+    return this.trafficSnapshotOut;
+  }
+
+  /** Stores incoming host AI traffic positions on non-host multiplayer clients. */
+  public applyRemoteTrafficSnapshot(cars: readonly NetTrafficCarTuple[]): void {
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      if (!Array.isArray(c) || c.length < 6) continue;
+      const id = c[0];
+      let target = this.remoteTrafficTargets.get(id);
+      if (!target) {
+        target = { x: c[1], z: c[2], yaw: c[3], speed: c[4], steer: c[5], ageSec: 0 };
+        this.remoteTrafficTargets.set(id, target);
+      } else {
+        target.x = c[1];
+        target.z = c[2];
+        target.yaw = c[3];
+        target.speed = c[4];
+        target.steer = c[5];
+        target.ageSec = 0;
+      }
+    }
+  }
+
+  /**
+   * Applies smoothly interpolated transforms and visual state for vehicles currently
+   * driven by remote multiplayer peers, pausing local AI traffic on those vehicles.
+   */
+  public syncRemoteVehicles(remoteVehicles: readonly NetVehicleState[]): void {
+    this.remoteControlledIds.clear();
+    this.remoteDriverNames.clear();
+    if (remoteVehicles.length === 0) return;
+
+    if (this.vehicleById.size !== this.vehicles.length) {
+      this.vehicleById.clear();
+      for (let i = 0; i < this.vehicles.length; i++) {
+        const veh = this.vehicles[i];
+        this.vehicleById.set(veh.id, veh);
+      }
+    }
+
+    // RemotePlayerManager already outputs smoothly interpolated snapshot poses — apply directly (no double-smoothing lag!)
+    for (let i = 0; i < remoteVehicles.length; i++) {
+      const rv = remoteVehicles[i];
+      const v = this.vehicleById.get(rv.id);
+      if (!v || v === this.activeVehicle) continue;
+
+      this.remoteControlledIds.add(v.id);
+      if (rv.driverName) {
+        this.remoteDriverNames.set(v.id, rv.driverName);
+      }
+      if (v.ai) {
+        this.traffic.releaseLocksFor(v.id);
+        v.ai = undefined;
+      }
+      if (v.despawned) {
+        v.despawned = false;
+        v.car.root.visible = this.currentEra === '1986' || (this.currentEra === 'cretaceous' && v.isDelorean);
+      }
+
+      v.x = rv.x;
+      v.y = rv.y;
+      v.z = rv.z;
+      v.yaw = rv.yaw;
+      v.speed = rv.speed;
+      v.steerAngle = rv.steerAngle;
+      v.sirenOn = rv.sirenOn;
+      v.airborne = rv.airborne;
+      v.vy = 0;
+      v.crankAngle = rv.crankAngle;
+      v.bikeLean = rv.bikeLean;
+      v.health = rv.health;
+      v.destroyed = rv.destroyed;
+
+      if (!v.destroyed) {
+        v.car.headlightMat.emissiveIntensity = Math.max(v.baseHeadlightIntensity, 2.1);
+        v.car.taillightMat.emissiveIntensity = rv.speed < -0.2 ? 1.8 : v.baseTaillightIntensity;
+      }
+    }
+  }
 
   public getMinimapMarkers(): MinimapVehicleMarker[] {
     this.activeMinimapMarkers.length = 0;
@@ -1202,6 +1394,7 @@ export class VehicleSystem {
       }
 
       const isActive = v === this.activeVehicle && !v.destroyed;
+      const isRemoteControlled = !isActive && this.remoteControlledIds.has(v.id);
       if (v.isPolice) {
         if (isActive) {
           if (input.sprint && !this.prevSirenKeyDown) {
@@ -1235,8 +1428,38 @@ export class VehicleSystem {
         v.bellCooldown = Math.max(0, v.bellCooldown - stepDt);
       }
 
-      if (v.ai && !isActive) {
-        this.traffic.updateAgent(v, this.vehicles, stepDt, callbacks?.playerPos);
+      if (isRemoteControlled) {
+        // Position, velocity, steering & elevation are driven smoothly by syncRemoteVehicles()
+      } else if (v.ai && !isActive) {
+        if (this.remoteTrafficMode) {
+          const t = this.remoteTrafficTargets.get(v.id);
+          if (t) {
+            if (t.ageSec < 0.45) {
+              const predDt = Math.min(stepDt, 0.45 - t.ageSec);
+              t.ageSec += stepDt;
+              if (Math.abs(t.speed) > 0.08) {
+                t.x += Math.sin(t.yaw) * t.speed * predDt;
+                t.z += Math.cos(t.yaw) * t.speed * predDt;
+              }
+            }
+            const dx = t.x - v.x;
+            const dz = t.z - v.z;
+            if (dx * dx + dz * dz > 24 * 24) {
+              v.x = t.x;
+              v.z = t.z;
+              v.yaw = t.yaw;
+            } else {
+              const alpha = 1 - Math.exp(-12 * stepDt);
+              v.x += dx * alpha;
+              v.z += dz * alpha;
+              v.yaw = wrapAngle(v.yaw + wrapAngle(t.yaw - v.yaw) * alpha);
+            }
+            v.speed = THREE.MathUtils.lerp(v.speed, t.speed, 1 - Math.exp(-12 * stepDt));
+            v.steerAngle = THREE.MathUtils.lerp(v.steerAngle, t.steer, 1 - Math.exp(-12 * stepDt));
+          }
+        } else {
+          this.traffic.updateAgent(v, this.vehicles, stepDt, callbacks?.playerPos);
+        }
       } else if (isActive && this.controlLocked) {
         // Externally driven (e.g. Pay 'n' Spray automated bay sequence)
         v.car.taillightMat.emissiveIntensity = v.baseTaillightIntensity;
@@ -1252,30 +1475,32 @@ export class VehicleSystem {
       }
 
       const groundY = world.getGroundHeight(v.x, v.z, v.y);
-      // Hug smooth downhill road grades cleanly without micro-hopping
-      if (!v.airborne && v.vy <= 0 && v.y > groundY && v.y - groundY <= 0.36) {
-        v.y = groundY;
-        v.vy = 0;
-      }
-      if (v.airborne || v.vy > 0 || v.y > groundY + 0.01) {
-        v.vy -= VEHICLE_GRAVITY * stepDt;
-        v.y += v.vy * stepDt;
-        v.airTime += stepDt;
-        if (v.y <= groundY) {
+      if (!isRemoteControlled) {
+        // Hug smooth downhill road grades cleanly without micro-hopping
+        if (!v.airborne && v.vy <= 0 && v.y > groundY && v.y - groundY <= 0.36) {
           v.y = groundY;
           v.vy = 0;
-          const completedStunt = v.airborne && v.airTime >= 0.45;
+        }
+        if (v.airborne || v.vy > 0 || v.y > groundY + 0.01) {
+          v.vy -= VEHICLE_GRAVITY * stepDt;
+          v.y += v.vy * stepDt;
+          v.airTime += stepDt;
+          if (v.y <= groundY) {
+            v.y = groundY;
+            v.vy = 0;
+            const completedStunt = v.airborne && v.airTime >= 0.45;
+            v.airborne = false;
+            v.airTime = 0;
+            if (completedStunt && v.isKitt && isActive) {
+              callbacks?.onKittStunt?.();
+            }
+          }
+        } else {
+          v.y = groundY;
+          v.vy = 0;
           v.airborne = false;
           v.airTime = 0;
-          if (completedStunt && v.isKitt && isActive) {
-            callbacks?.onKittStunt?.();
-          }
         }
-      } else {
-        v.y = groundY;
-        v.vy = 0;
-        v.airborne = false;
-        v.airTime = 0;
       }
       const isAirborne = v.airborne || Math.abs(v.y - groundY) > 0.15;
 
@@ -1331,13 +1556,19 @@ export class VehicleSystem {
     this.deloreanVfx.update(stepDt, elapsed);
     this.kittVfx.update(stepDt);
 
-    if (this.activeVehicle) {
+    const cameraVehicle = this.activeVehicle ?? this.passengerVehicle;
+    if (cameraVehicle) {
       if (vrRig) {
-        this.syncVrHiddenCar(this.activeVehicle.car);
-        this.updateVrCockpitRig(this.activeVehicle, vrRig, vrSeatPose);
+        this.syncVrHiddenCar(cameraVehicle.car);
+        this.updateVrCockpitRig(cameraVehicle, vrRig, vrSeatPose);
+        if (this.passengerVehicle && !this.activeVehicle) {
+          // Shift VR rig 0.42 m to the passenger seat on the vehicle's right side
+          vrRig.position.x += Math.cos(cameraVehicle.yaw) * 0.42;
+          vrRig.position.z -= Math.sin(cameraVehicle.yaw) * 0.42;
+        }
       } else {
         this.syncVrHiddenCar(null);
-        this.updateChaseCamera(stepDt, this.activeVehicle, camera);
+        this.updateChaseCamera(stepDt, cameraVehicle, camera);
       }
     } else {
       this.syncVrHiddenCar(null);
