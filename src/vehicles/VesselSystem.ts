@@ -8,6 +8,7 @@ import type {
   VesselKind,
   VrSeatPose,
 } from '../types';
+import type { NetVesselState } from '../net/MultiplayerTypes';
 import {
   VR_EYE_ABOVE_COCKPIT,
   VR_EYE_BEHIND_COCKPIT,
@@ -273,6 +274,8 @@ export class VesselSystem {
 
   // Reusable collision scratch
   private readonly pushScratch = { hit: false, px: 0, pz: 0 };
+  private readonly remoteControlledIds = new Set<string>();
+  private readonly vesselById = new Map<string, ManagedVessel>();
 
   constructor(scene: THREE.Scene, specs: readonly DrivableVesselSpec[] = []) {
     this.landingSpots = buildSafeDockLandingSpots();
@@ -395,6 +398,7 @@ export class VesselSystem {
 
     for (let i = 0; i < this.vessels.length; i++) {
       const v = this.vessels[i];
+      if (this.remoteControlledIds.has(v.spec.id)) continue;
       const sinY = Math.sin(v.yaw);
       const cosY = Math.cos(v.yaw);
 
@@ -521,6 +525,52 @@ export class VesselSystem {
       returnedToBerth: false,
       vesselName: v.spec.name,
     };
+  }
+
+  public getActiveVesselNetState(out: NetVesselState): boolean {
+    const v = this.activeVessel;
+    if (!v) return false;
+    out.id = v.spec.id;
+    out.x = v.x;
+    out.z = v.z;
+    out.yaw = v.yaw;
+    out.speed = v.speed;
+    out.rudderAngle = v.rudderAngle;
+    out.pitch = v.pitch;
+    out.roll = v.roll;
+    out.height = v.spec.helmOffset.y + 1.8;
+    return true;
+  }
+
+  public syncRemoteVessels(remoteVessels: readonly NetVesselState[]): void {
+    this.remoteControlledIds.clear();
+    if (remoteVessels.length === 0) return;
+
+    if (this.vesselById.size !== this.vessels.length) {
+      this.vesselById.clear();
+      for (let i = 0; i < this.vessels.length; i++) {
+        this.vesselById.set(this.vessels[i].spec.id, this.vessels[i]);
+      }
+    }
+
+    for (let i = 0; i < remoteVessels.length; i++) {
+      const rv = remoteVessels[i];
+      const v = this.vesselById.get(rv.id);
+      if (!v || v === this.activeVessel) continue;
+
+      this.remoteControlledIds.add(v.spec.id);
+      if (v.mooredAtHome) {
+        v.mooredAtHome = false;
+        v.spec.setMooredAtHome?.(false);
+      }
+      v.x = rv.x;
+      v.z = rv.z;
+      v.yaw = rv.yaw;
+      v.speed = rv.speed;
+      v.rudderAngle = rv.rudderAngle;
+      v.pitch = rv.pitch;
+      v.roll = rv.roll;
+    }
   }
 
   public getMinimapMarkers(): readonly MinimapVesselMarker[] {
@@ -750,6 +800,7 @@ export class VesselSystem {
     for (let i = 0; i < this.vessels.length; i++) {
       const v = this.vessels[i];
       const isActive = v === this.activeVessel;
+      const isRemoteControlled = !isActive && this.remoteControlledIds.has(v.spec.id);
 
       if (isActive) {
         // Maritime Horn on [Shift]
@@ -805,6 +856,25 @@ export class VesselSystem {
         v.roll = THREE.MathUtils.lerp(v.roll, targetRoll, Math.min(1, stepDt * 4.0));
 
         // Spawn whitewater stern & bow wake foam while underway
+        if (Math.abs(v.speed) > 1.8) {
+          v.wakeTimer -= stepDt;
+          if (v.wakeTimer <= 0) {
+            v.wakeTimer = v.spec.kind === 'cargo' ? 0.16 : 0.085;
+            const sinY = Math.sin(v.yaw);
+            const cosY = Math.cos(v.yaw);
+            const sternDist = v.spec.length * 0.46;
+            const baseScale = Math.max(0.9, v.spec.beam * 0.34);
+            this.spawnWakeRing(
+              v.x - sinY * sternDist,
+              v.z - cosY * sternDist,
+              baseScale,
+              baseScale * 3.4,
+              v.spec.kind === 'cargo' ? 2.6 : 1.75
+            );
+          }
+        }
+      } else if (isRemoteControlled) {
+        // Remote player piloting this vessel: spawn wake foam while underway
         if (Math.abs(v.speed) > 1.8) {
           v.wakeTimer -= stepDt;
           if (v.wakeTimer <= 0) {

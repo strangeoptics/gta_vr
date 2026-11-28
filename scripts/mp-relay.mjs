@@ -280,6 +280,10 @@ export function attachMultiplayerRelay(httpServer, path = '/ws-mp') {
           if (room.hostId === clientId) {
             broadcastToRoom(roomId, clientId, { type: 'traffic', cars: msg.cars }, true);
           }
+        } else if (msg.type === 'atmo' && msg.atmo && typeof msg.atmo === 'object') {
+          if (room.hostId === clientId) {
+            broadcastToRoom(roomId, clientId, { type: 'atmo', atmo: msg.atmo }, true);
+          }
         } else if (msg.type === 'chat' && typeof msg.text === 'string') {
           const cleanText = msg.text.trim().slice(0, 160);
           const cleanName =

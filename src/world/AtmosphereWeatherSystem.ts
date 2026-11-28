@@ -407,6 +407,22 @@ export class AtmosphereWeatherSystem {
     this.spawnLightningBolt();
   }
 
+  /** Applies host-authoritative time-of-day and weather state on multiplayer guest clients. */
+  public syncRemoteState(
+    timeOfDay: number,
+    timePreset: TimeOfDayPreset,
+    weatherMode: WeatherMode,
+    rainIntensity: number,
+    stormIntensity: number
+  ): void {
+    this.timePreset = timePreset;
+    this.weatherMode = weatherMode;
+    this.timeOfDay = ((timeOfDay % 1) + 1) % 1;
+    this.rainIntensity = THREE.MathUtils.clamp(rainIntensity, 0, 1);
+    this.stormIntensity = THREE.MathUtils.clamp(stormIntensity, 0, 1);
+    this.evaluateKeyframes();
+  }
+
   public getRainIntensity(): number {
     return this.rainIntensity;
   }

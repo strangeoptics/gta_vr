@@ -403,6 +403,13 @@ export interface World {
   getAtmosphereSnapshot?(): AtmosphereSnapshot;
   setTimeOfDayPreset?(preset: TimeOfDayPreset): void;
   setWeatherMode?(mode: WeatherMode): void;
+  syncAtmosphere?(
+    timeOfDay: number,
+    timePreset: TimeOfDayPreset,
+    weatherMode: WeatherMode,
+    rainIntensity: number,
+    stormIntensity: number
+  ): void;
   triggerLightningNow?(): void;
   update(elapsed: number, dt: number, playerPos: THREE.Vector3, viewForward?: THREE.Vector3): void;
 }

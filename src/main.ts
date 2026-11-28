@@ -54,7 +54,7 @@ import { CarExportController } from './world/harbor/CarExportController';
 import { PayNSprayController } from './world/paynspray/PayNSprayController';
 import { RemotePlayerManager } from './net/RemotePlayerManager';
 import { MultiplayerChat } from './net/MultiplayerChat';
-import type { NetPlayerState, NetVehicleState } from './net/MultiplayerTypes';
+import type { NetPlayerState, NetVehicleState, NetVesselState } from './net/MultiplayerTypes';
 
 function setupRendererAndPostFx(
   canvas: HTMLCanvasElement,
@@ -524,6 +524,15 @@ function bootstrap(): () => void {
   const remotePlayers = new RemotePlayerManager(scene, {
     onToast: showToast,
     onTrafficSnapshot: (cars) => vehicles.applyRemoteTrafficSnapshot(cars),
+    onAtmosphereSync: (atmo) => {
+      world.syncAtmosphere?.(
+        atmo.timeOfDay,
+        atmo.timePreset,
+        atmo.weatherMode,
+        atmo.rainIntensity,
+        atmo.stormIntensity
+      );
+    },
     onChatMessage: (msg) => {
       mpChat.appendMessage(msg.name, msg.text, false);
       audio.playUiClick();
@@ -556,6 +565,17 @@ function bootstrap(): () => void {
     height: 1.5,
     health: 100,
     destroyed: false,
+  };
+  const localNetVesselScratch: NetVesselState = {
+    id: '',
+    x: 0,
+    z: 0,
+    yaw: 0,
+    speed: 0,
+    rudderAngle: 0,
+    pitch: 0,
+    roll: 0,
+    height: 3.0,
   };
   const localNetStateScratch: Omit<NetPlayerState, 'id'> = {
     name: session.getActiveProfile().name,
@@ -1556,9 +1576,10 @@ function bootstrap(): () => void {
           carExport.update(dt);
         }
 
-        // Sync remote multiplayer vehicles & host AI traffic mode BEFORE vehicles.update()
+        // Sync remote multiplayer vehicles, vessels & host AI traffic mode BEFORE update()
         vehicles.setRemoteTrafficMode(remotePlayers.isRemoteTrafficGuest());
         vehicles.syncRemoteVehicles(remotePlayers.getRemoteVehicles());
+        vessels.syncRemoteVessels(remotePlayers.getRemoteVessels());
 
         if (vessels.isPiloting()) {
           if (inVr && !wasPilotingInVr) {
@@ -2064,6 +2085,9 @@ function bootstrap(): () => void {
     } else {
       localNetStateScratch.vehicle = null;
     }
+    localNetStateScratch.vessel = vessels.getActiveVesselNetState(localNetVesselScratch)
+      ? localNetVesselScratch
+      : null;
     localNetStateScratch.spacesuit = player.hasSpacesuit();
     localNetStateScratch.outfitId = player.avatar.getOutfitId();
     localNetStateScratch.appearance = player.avatar.getAppearance();
@@ -2071,6 +2095,7 @@ function bootstrap(): () => void {
     localNetStateScratch.era = currentEra;
     remotePlayers.update(dt, currentEra, localNetStateScratch);
     remotePlayers.sendTrafficIfHost(dt, () => vehicles.getTrafficSnapshot());
+    remotePlayers.sendAtmosphereIfHost(dt, atmoSnapshot ?? null);
     const mpStatus = remotePlayers.getStatusSnapshot();
     const mpDiagText =
       mpStatus.remoteCount > 0

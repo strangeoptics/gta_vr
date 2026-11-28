@@ -1,5 +1,26 @@
 import type { CharacterAppearance, OutfitId, WeaponId } from '../player/PlayerLoadout';
 import type { TimeEra } from '../types';
+import type { TimeOfDayPreset, WeatherMode } from '../world/AtmosphereWeatherSystem';
+
+export interface NetVesselState {
+  id: string;
+  x: number;
+  z: number;
+  yaw: number;
+  speed: number;
+  rudderAngle: number;
+  pitch: number;
+  roll: number;
+  height?: number;
+}
+
+export interface NetAtmosphereState {
+  timeOfDay: number;
+  timePreset: TimeOfDayPreset;
+  weatherMode: WeatherMode;
+  rainIntensity: number;
+  stormIntensity: number;
+}
 
 export interface NetVehicleState {
   id: string;
@@ -38,6 +59,7 @@ export interface NetPlayerState {
   dancing?: boolean;
   inVehicle: boolean;
   vehicle?: NetVehicleState | null;
+  vessel?: NetVesselState | null;
   spacesuit: boolean;
   outfitId: OutfitId;
   appearance?: CharacterAppearance;
@@ -90,6 +112,10 @@ export type ServerMessage =
   | {
       type: 'traffic';
       cars: NetTrafficCarTuple[];
+    }
+  | {
+      type: 'atmo';
+      atmo: NetAtmosphereState;
     }
   | {
       type: 'pong';

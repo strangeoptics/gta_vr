@@ -2488,6 +2488,9 @@ export function buildWorld(
     setWeatherMode(mode) {
       atmosphere.setWeatherMode(mode);
     },
+    syncAtmosphere(timeOfDay, timePreset, weatherMode, rainIntensity, stormIntensity) {
+      atmosphere.syncRemoteState(timeOfDay, timePreset, weatherMode, rainIntensity, stormIntensity);
+    },
     triggerLightningNow() {
       atmosphere.triggerLightningNow();
     },

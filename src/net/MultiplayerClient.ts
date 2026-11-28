@@ -1,5 +1,6 @@
 import type {
   MultiplayerConnectionStatus,
+  NetAtmosphereState,
   NetChatMessage,
   NetPlayerEventData,
   NetPlayerEventKind,
@@ -21,6 +22,7 @@ export interface MultiplayerClientHooks {
   onRoomCount?: (count: number) => void;
   onPeerState?: (state: NetPlayerState) => void;
   onTrafficSnapshot?: (cars: readonly NetTrafficCarTuple[]) => void;
+  onAtmosphereSync?: (atmo: NetAtmosphereState) => void;
   onChatMessage?: (msg: NetChatMessage) => void;
   onPeerLeave?: (peerId: string, count?: number) => void;
   onPeerEvent?: (peerId: string, kind: NetPlayerEventKind, data?: NetPlayerEventData) => void;
@@ -172,6 +174,15 @@ export class MultiplayerClient {
     }
   }
 
+  public sendAtmosphere(atmo: NetAtmosphereState): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    try {
+      this.ws.send(JSON.stringify({ type: 'atmo', atmo }));
+    } catch {
+      // Ignore transient send errors
+    }
+  }
+
   public sendEvent(kind: NetPlayerEventKind, data?: NetPlayerEventData): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     try {
@@ -295,6 +306,8 @@ export class MultiplayerClient {
       }
     } else if (msg.type === 'traffic' && Array.isArray(msg.cars)) {
       this.hooks.onTrafficSnapshot?.(msg.cars);
+    } else if (msg.type === 'atmo' && msg.atmo) {
+      this.hooks.onAtmosphereSync?.(msg.atmo);
     } else if (msg.type === 'chat' && typeof msg.text === 'string') {
       this.hooks.onChatMessage?.({
         id: msg.id,
