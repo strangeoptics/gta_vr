@@ -97,7 +97,8 @@ export type NetPlayerEventKind =
   | 'emote'
   | 'pay'
   | 'race_start'
-  | 'race_finish';
+  | 'race_finish'
+  | 'knockback';
 
 export interface NetPlayerEventData {
   weaponId?: WeaponId;

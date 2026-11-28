@@ -57,6 +57,7 @@ export class PlayerAvatar {
   private vrRz = 0.25;
   private activeEmote: 'none' | 'wave' | 'dance' | 'cheer' = 'none';
   private emoteTimer = 0;
+  private knockbackTimer = 0;
 
   constructor(initialOutfit: OutfitId = 'ocean-classic', initialWeapon: WeaponId = 'none') {
     this.root = new THREE.Group();
@@ -164,6 +165,11 @@ export class PlayerAvatar {
     this.vrRx = rx;
     this.vrRy = ry;
     this.vrRz = rz;
+  }
+
+  /** Plays a brief comedic stumble/tumble animation when bumped by another player's vehicle. */
+  public triggerKnockback(): void {
+    this.knockbackTimer = 0.85;
   }
 
   /** Plays a short 3D social gesture ('wave', 'dance', 'cheer') on the avatar. */
@@ -511,6 +517,7 @@ export class PlayerAvatar {
     this.landingCompression = Math.max(0, this.landingCompression - dt * 5.5);
     this.attackPulse = Math.max(0, this.attackPulse - dt * 5.8);
     this.fireBurpTimer = Math.max(0, this.fireBurpTimer - dt);
+    this.knockbackTimer = Math.max(0, this.knockbackTimer - dt);
     if (this.emoteTimer > 0) {
       this.emoteTimer = Math.max(0, this.emoteTimer - dt);
       if (this.emoteTimer <= 0) {
@@ -969,6 +976,23 @@ export class PlayerAvatar {
         0,
         Math.min(1, dt * 12)
       );
+    }
+
+    // Override pose for comedic vehicle-bump tumble/stumble recovery
+    if (this.knockbackTimer > 0 && !seated) {
+      const u = this.knockbackTimer / 0.85; // 1 -> 0
+      const flail = Math.sin(this.idleTime * 18) * 0.45 * u;
+      const kbBlend = Math.min(1, dt * 18);
+      pelvis.position.y = THREE.MathUtils.lerp(pelvis.position.y, 0.9 - 0.14 * u, kbBlend);
+      torso.rotation.x = THREE.MathUtils.lerp(torso.rotation.x, -0.65 * u, kbBlend);
+      torso.rotation.z = THREE.MathUtils.lerp(torso.rotation.z, flail * 0.5, kbBlend);
+      head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, 0.38 * u, kbBlend);
+      leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, -2.1 * u + flail, kbBlend);
+      leftArm.rotation.z = THREE.MathUtils.lerp(leftArm.rotation.z, 0.65 * u, kbBlend);
+      rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, -2.1 * u - flail, kbBlend);
+      rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, -0.65 * u, kbBlend);
+      leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, -0.55 * u, kbBlend);
+      rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, 0.45 * u, kbBlend);
     }
 
     // Override arms & head for social quick-emotes (/winken, /jubeln)

@@ -2014,6 +2014,15 @@ function bootstrap(): () => void {
             input.left = prevLeft;
             input.right = prevRight;
           }
+          if (!player.isSeated()) {
+            const bumpedBy = remotePlayers.resolveLocalPlayerCollisions(dt, world.getEra(), player.body);
+            if (bumpedBy) {
+              player.avatar.triggerKnockback();
+              remotePlayers.sendLocalEvent('knockback');
+              audio.playWeaponFire('bat');
+              showToast(`💥 ${bumpedBy} hat dich angestubst!`);
+            }
+          }
           if (world.getEra() === '1986' && world.gym) {
             world.gym.update(elapsed, dt, player.position, input.jump);
             if (inVr) {

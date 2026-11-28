@@ -127,6 +127,7 @@ export class RemotePlayerManager {
   private readonly tracerPool: RemoteTracerSlot[] = [];
   private readonly remoteMuzzleTmp = new THREE.Vector3();
   private tracerCursor = 0;
+  private vehicleBumpCooldown = 0;
 
   private sendAccum = SEND_INTERVAL_SEC;
   private trafficSendAccum = 0;
@@ -662,6 +663,76 @@ export class RemotePlayerManager {
     return this.remoteVesselList;
   }
 
+  /**
+   * Resolves soft cylinder-vs-cylinder collision against on-foot remote peers
+   * and applies comedic knockback/tumble when bumped by a fast remote vehicle.
+   * Returns the bumping driver's name if a vehicle bump occurred this frame.
+   */
+  public resolveLocalPlayerCollisions(
+    dt: number,
+    localEra: TimeEra,
+    body: { x: number; y: number; z: number; vx: number; vy: number; vz: number; grounded: boolean }
+  ): string | null {
+    if (this.vehicleBumpCooldown > 0) {
+      this.vehicleBumpCooldown = Math.max(0, this.vehicleBumpCooldown - dt);
+    }
+
+    let bumpedByDriver: string | null = null;
+    const minPlayerDist = 0.78;
+    const minPlayerDistSq = minPlayerDist * minPlayerDist;
+
+    for (const peer of this.peers.values()) {
+      if (peer.era !== localEra) continue;
+
+      if (!peer.inVehicle) {
+        // Soft player-to-player cylinder push-out so players cannot walk through each other
+        if (Math.abs(body.y - peer.currentY) > 1.65) continue;
+        const dx = body.x - peer.currentX;
+        const dz = body.z - peer.currentZ;
+        const dSq = dx * dx + dz * dz;
+        if (dSq > 1e-5 && dSq < minPlayerDistSq) {
+          const dist = Math.sqrt(dSq);
+          const push = (minPlayerDist - dist) * 0.65;
+          body.x += (dx / dist) * push;
+          body.z += (dz / dist) * push;
+        }
+      } else if (
+        peer.hasVehicle &&
+        this.vehicleBumpCooldown <= 0 &&
+        Math.abs(peer.speed) > 3.2 &&
+        Math.abs(body.y - peer.currentY) < 2.2
+      ) {
+        // Moving remote vehicle bump -> playful knockback impulse & stumble animation
+        const hitRadius = peer.vehicleState.isBicycle ? 1.05 : 1.95;
+        const dx = body.x - peer.currentX;
+        const dz = body.z - peer.currentZ;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < hitRadius * hitRadius) {
+          const speedAbs = Math.abs(peer.speed);
+          const fwdX = Math.sin(peer.currentYaw) * Math.sign(peer.speed);
+          const fwdZ = Math.cos(peer.currentYaw) * Math.sign(peer.speed);
+          const dist = Math.max(0.1, Math.sqrt(dSq));
+          const dirX = (dx / dist) * 0.55 + fwdX * 0.45;
+          const dirZ = (dz / dist) * 0.55 + fwdZ * 0.45;
+          const dLen = Math.hypot(dirX, dirZ) || 1;
+          const impulse = THREE.MathUtils.clamp(speedAbs * 0.72, 5.0, 14.5);
+
+          body.vx = (dirX / dLen) * impulse;
+          body.vz = (dirZ / dLen) * impulse;
+          body.vy = Math.max(body.vy, THREE.MathUtils.clamp(3.8 + speedAbs * 0.14, 4.0, 7.6));
+          body.grounded = false;
+          body.x += (dirX / dLen) * 0.45;
+          body.z += (dirZ / dLen) * 0.45;
+
+          this.vehicleBumpCooldown = 1.4;
+          bumpedByDriver = peer.name;
+        }
+      }
+    }
+
+    return bumpedByDriver;
+  }
+
   public getMinimapMarkers(): readonly MinimapRemotePlayerMarker[] {
     return this.minimapMarkers;
   }
@@ -1156,6 +1227,8 @@ export class RemotePlayerManager {
       peer.avatar.triggerFireBurp();
     } else if (kind === 'emote' && data?.emoteKind) {
       peer.avatar.triggerEmote(data.emoteKind);
+    } else if (kind === 'knockback') {
+      peer.avatar.triggerKnockback();
     }
     this.hooks.onPeerAction?.(peer.name, kind, data);
   }
