@@ -717,9 +717,9 @@ export function buildStorefrontBlock(
     kit.addBox(dX + 0.26, 0.22, wZ + 0.26, xMid, upperY0 - 0.04, zMid, mats.creamStucco, { castShadow: false });
     kit.placeBoxOn(dX + 0.28, 0.26, wZ + 0.28, xMid, roofY - 0.28, zMid, blueTrimMat, { castShadow: false });
 
-    // Rooftop HVAC Escape Vent Housing (aligned with Backroom West wall vent at x = petMaxX + 1.25, z = 25.95)
+    // Rooftop HVAC Escape Vent Housing (aligned with Backroom West wall vent at x = petMaxX + 1.25, z = z0 + 6.85)
     const roofVentX = petMaxX + 1.25;
-    const roofVentZ = z0 + 9.95;
+    const roofVentZ = z0 + 6.85;
     kit.placeBoxOn(1.35, 1.05, 1.35, roofVentX, roofY, roofVentZ, mats.chrome, {
       collidePlayer: true,
       castShadow: false,
@@ -876,7 +876,7 @@ export function buildStorefrontBlock(
     const smokeUpperMat = createWallMaterial({ map: createSmokeUpperFacadeTexture(), roughness: 0.78 });
     kit.placeBoxOn(upperFrontDepth, upperFrontH, wZ, upperFrontMidX, ceilY + 0.08, zMid, [
       smokeUpperMat, mats.creamStucco, mats.roof, mats.roof, mats.creamStucco, mats.creamStucco,
-    ], { cameraBlock: true });
+    ], { collidePlayer: true, cameraBlock: true, tag: 'smoke-upper-roof' });
 
     const intWallMat = createWallMaterial({
       color: 0x16301a,

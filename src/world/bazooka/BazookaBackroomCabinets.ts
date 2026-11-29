@@ -17,7 +17,9 @@ export interface BazookaBackroomCabinetsDeps {
   shelfX: number;
   floorY: number;
   northShelfZ: number;
-  cabinetH: number;
+  southCabinetZ: number;
+  northCabinetH: number;
+  southCabinetH: number;
 }
 
 export interface BazookaBackroomCabinetsHandle {
@@ -80,11 +82,10 @@ function getCabinetDoorTexture(
 }
 
 /**
- * Builds the high-detail hollow industrial steel cabinet ("Vorratsschrank") along the West wall
- * of the Bazooka Backroom directly beneath the Escape Vent:
- * - Double outward-swinging doors with ventilation louvers, chrome handles & lock ([F] open/close)
- * - Stocked 3-tier interior (oil can, toolbox, first-aid medkit, utility tin, cans, paper towels)
- * - Clear climbable top surface to reach the Escape Ventilation Shaft above.
+ * Builds 2 high-detail hollow industrial steel cabinets along the West wall of the Bazooka Backroom:
+ * - North Cabinet ("Vorratsschrank", 2.00 m tall, far right directly beneath the Escape Vent)
+ * - South Cabinet ("Stahlschrank", 1.85 m tall, next to the Manager's Desk for easy step-up climbing)
+ * Both feature outward-swinging double doors ([F] open/close) and stocked 3-tier interiors.
  * Zero extra Three.js lights; lives inside portal-culled `interiorGroup`.
  */
 export function buildBazookaBackroomCabinets(
@@ -98,7 +99,9 @@ export function buildBazookaBackroomCabinets(
     shelfX,
     floorY,
     northShelfZ,
-    cabinetH,
+    southCabinetZ,
+    northCabinetH,
+    southCabinetH,
   } = deps;
 
   const mats = getSharedMaterials();
@@ -117,6 +120,11 @@ export function buildBazookaBackroomCabinets(
     map: getCabinetDoorTexture('north', '#525f70', 'VORRAT · 01', '#181b22', '#f5d428'),
     roughness: 0.44,
     metalness: 0.48,
+  });
+  const southDoorMat = new THREE.MeshStandardMaterial({
+    map: getCabinetDoorTexture('south', '#3f5266', 'NOTFALL · 02', '#172538', '#38bdf8'),
+    roughness: 0.44,
+    metalness: 0.5,
   });
 
   const cabinets: OpenableCabinetRuntime[] = [];
@@ -254,23 +262,23 @@ export function buildBazookaBackroomCabinets(
     });
   };
 
-  // 1. North Supply & Workshop Cabinet (height 2.15 m + top boxes)
+  // 1. North Supply Cabinet (far right, 2.00 m tall, clear climbable top directly beneath the Escape Vent!)
   buildCabinet({
     id: 'bazooka-cab-north',
     name: 'Vorratsschrank',
     cx: shelfX,
     cz: northShelfZ,
-    depthX: 0.78,
-    height: 2.15,
-    widthZ: 2.2,
+    depthX: 0.84,
+    height: northCabinetH,
+    widthZ: 2.15,
     doorMat: northDoorMat,
-    tag: 'bazooka-backroom-shelf',
+    tag: 'bazooka-climb-cabinet',
     populateInterior: (ix, minZ, maxZ, [y0, y1, y2]) => {
       // Bottom shelf: Oil jerrycan + beverage crate
-      wb.placeBoxOn(0.32, 0.44, 0.24, ix, y0, minZ + 0.25, yellowCanMat, { castShadow: false, tier: 'detail' });
-      wb.placeBoxOn(0.42, 0.34, 0.56, ix, y0, maxZ - 0.4, redBoxMat, { castShadow: false, tier: 'detail' });
+      wb.placeBoxOn(0.32, 0.42, 0.24, ix, y0, minZ + 0.25, yellowCanMat, { castShadow: false, tier: 'detail' });
+      wb.placeBoxOn(0.42, 0.34, 0.54, ix, y0, maxZ - 0.38, redBoxMat, { castShadow: false, tier: 'detail' });
       // Middle shelf: Red metal toolbox + stacked burger boxes + blue cleaner bottle
-      wb.placeBoxOn(0.28, 0.22, 0.52, ix, y1, minZ + 0.38, redBoxMat, { castShadow: false, tier: 'detail' });
+      wb.placeBoxOn(0.28, 0.22, 0.5, ix, y1, minZ + 0.36, redBoxMat, { castShadow: false, tier: 'detail' });
       wb.placeBoxOn(0.38, 0.26, 0.48, ix, y1, (minZ + maxZ) * 0.5 + 0.12, cardboardMat, { castShadow: false, tier: 'detail' });
       wb.placeBoxOn(0.14, 0.3, 0.14, ix, y1, maxZ - 0.18, blueBottleMat, { castShadow: false, tier: 'detail' });
       // Top shelf: Paper towel rolls & sauce tubs
@@ -280,27 +288,18 @@ export function buildBazookaBackroomCabinets(
       wb.placeBoxOn(0.36, 0.32, 0.44, ix, y2, maxZ - 0.36, yellowCanMat, { castShadow: false, tier: 'detail' });
     },
   });
-  // Boxes on top of the tall North cabinet
-  wb.placeBoxOn(0.54, 0.34, 0.68, shelfX, floorY + 2.15, northShelfZ - 0.5, cardboardMat, {
-    castShadow: false,
-    tier: 'detail',
-  });
-  wb.placeBoxOn(0.48, 0.3, 0.56, shelfX, floorY + 2.15, northShelfZ + 0.45, redBoxMat, {
-    castShadow: false,
-    tier: 'detail',
-  });
 
-  // 2. South Emergency & Climbable Steel Cabinet (1.85 m tall, clear top under Escape Vent!)
+  // 2. South Emergency Steel Cabinet (1.85 m tall, right beside North Cabinet & Manager's Desk)
   buildCabinet({
     id: 'bazooka-cab-south',
     name: 'Stahlschrank',
-    cx: shelfX + 0.04,
+    cx: shelfX,
     cz: southCabinetZ,
     depthX: 0.84,
-    height: 1.85,
+    height: southCabinetH,
     widthZ: 2.15,
     doorMat: southDoorMat,
-    tag: 'bazooka-climb-cabinet',
+    tag: 'bazooka-climb-cabinet-south',
     populateInterior: (ix, minZ, maxZ, [y0, y1, y2]) => {
       // Bottom shelf: Heavy military-green utility/ammo tin + cardboard supply box
       wb.placeBoxOn(0.34, 0.28, 0.52, ix, y0, minZ + 0.36, greenTinMat, { castShadow: false, tier: 'detail' });

@@ -114,8 +114,12 @@ export function buildSupermarket247(
   const plinthMat = getSolidMaterial(0x8d887e, 0.8, 0.04);
   kit.placeBoxOn(shopDepth, upperH, wZ, shopMidX, ceilY + 0.08, zMid, [
     limestoneMat, limestoneMat, mats.roof, mats.roof, limestoneMat, limestoneMat,
-  ], { cameraBlock: true });
-  kit.placeBoxOn(shopDepth + 0.28, 0.28, wZ + 0.28, shopMidX, baseY + 8.92, zMid, limestoneMat, { castShadow: false });
+  ], { collidePlayer: true, cameraBlock: true, tag: 'kiosk-upper-roof' });
+  kit.placeBoxOn(shopDepth + 0.28, 0.28, wZ + 0.28, shopMidX, baseY + 8.92, zMid, limestoneMat, {
+    collidePlayer: true,
+    castShadow: false,
+    tag: 'kiosk-roof-cap',
+  });
 
   for (let i = 0; i < 4; i++) {
     kit.addRecessedWindow({

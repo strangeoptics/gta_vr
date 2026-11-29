@@ -523,6 +523,9 @@ export function buildBazookaKitchen3D(deps: BazookaKitchenDeps): BazookaKitchenH
           if (service.getState() === 'JobAccepted') {
             return '[F] Bazooka-Küche betreten & Schicht starten';
           }
+          if (doorBrokenOpen) {
+            return doorManualOpen ? '[F] Personaltür schließen' : '[F] Personaltür öffnen';
+          }
           if (service.isDoorOpen()) {
             return '[F] Personaltür schließen';
           }
@@ -532,11 +535,61 @@ export function buildBazookaKitchen3D(deps: BazookaKitchenDeps): BazookaKitchenH
           if (service.isJobActive()) {
             return '[F] Personaltür öffnen';
           }
-          return '[F] Personaltür (Abgeschlossen — Job am Anzeigenbrett x 100, z 64)';
+          return breakInHits === 0
+            ? '[F] Personaltür aufbrechen (verschlossen)'
+            : `[F] Personaltür aufbrechen (${breakInHits}/3)`;
         },
-        position: new THREE.Vector3(doorCenterX, baseY + 1.1, z0 + 0.15),
-        radius: 2.35,
-        onInteract: () => triggerAndSync(service.interactStaffDoor(playerInsideKitchen)),
+        position: new THREE.Vector3(doorCenterX, baseY + 1.1, z0 + 0.18),
+        radius: 2.45,
+        onInteract: () => {
+          if (service.getState() === 'JobAccepted') {
+            doorManualOpen = true;
+            triggerAndSync(service.interactStaffDoor(playerInsideKitchen));
+            return;
+          }
+          if (doorBrokenOpen) {
+            doorManualOpen = !doorManualOpen;
+            onAction({
+              ok: true,
+              sound: 'ui',
+              message: doorManualOpen
+                ? '🚪 Personaltür geöffnet.'
+                : '🚪 Personaltür geschlossen — Zugang blockiert.',
+            });
+            return;
+          }
+          if (service.isJobActive() || service.isDoorOpen()) {
+            triggerAndSync(service.interactStaffDoor(playerInsideKitchen));
+            return;
+          }
+          if (playerInsideKitchen) {
+            doorBrokenOpen = true;
+            doorManualOpen = true;
+            onAction({
+              ok: true,
+              sound: 'ui',
+              message: '🚪 Personaltür von innen entriegelt & geöffnet.',
+            });
+            return;
+          }
+          breakInHits++;
+          doorShakeTimer = 0.28;
+          if (breakInHits >= 3) {
+            doorBrokenOpen = true;
+            doorManualOpen = true;
+            onAction({
+              ok: true,
+              sound: 'place',
+              message: '💥 KRACH! Personaltür aufgebrochen — mit [F] kannst du sie jederzeit schließen/öffnen!',
+            });
+          } else {
+            onAction({
+              ok: false,
+              sound: 'empty',
+              message: `🚪 Du rüttelst am Schloss der Personaltür (${breakInHits}/3) — noch fester!`,
+            });
+          }
+        },
       },
       {
         id: 'bazooka-station-bun',
@@ -607,52 +660,6 @@ export function buildBazookaKitchen3D(deps: BazookaKitchenDeps): BazookaKitchenH
         position: new THREE.Vector3(kitMinX + 0.9, floorY + 1.1, clockZ),
         radius: 1.7,
         onInteract: () => triggerAndSync(service.cancelJob()),
-      },
-      {
-        id: 'bazooka-staff-door-breakin',
-        label: '[F] Personaltür aufbrechen',
-        getLabel: () => {
-          if (doorBrokenOpen) {
-            return doorManualOpen ? '[F] Personaltür schließen' : '[F] Personaltür öffnen';
-          }
-          if (service.isDoorOpen()) return '';
-          return breakInHits === 0
-            ? '[F] Personaltür aufbrechen (verschlossen)'
-            : `[F] Personaltür aufbrechen (${breakInHits}/3)`;
-        },
-        position: new THREE.Vector3(doorCenterX, baseY + 1.1, z0 + 0.25),
-        radius: 2.45,
-        onInteract: () => {
-          if (doorBrokenOpen) {
-            doorManualOpen = !doorManualOpen;
-            onAction({
-              ok: true,
-              sound: 'ui',
-              message: doorManualOpen
-                ? '🚪 Personaltür geöffnet.'
-                : '🚪 Personaltür geschlossen — Zugang blockiert.',
-            });
-            return;
-          }
-          if (service.isDoorOpen()) return;
-          breakInHits++;
-          doorShakeTimer = 0.28;
-          if (breakInHits >= 3) {
-            doorBrokenOpen = true;
-            doorManualOpen = true;
-            onAction({
-              ok: true,
-              sound: 'place',
-              message: '💥 KRACH! Personaltür aufgebrochen — mit [F] kannst du sie jederzeit schließen/öffnen!',
-            });
-          } else {
-            onAction({
-              ok: false,
-              sound: 'empty',
-              message: `🚪 Du rüttelst am Schloss der Personaltür (${breakInHits}/3) — noch fester!`,
-            });
-          }
-        },
       }
     );
   }

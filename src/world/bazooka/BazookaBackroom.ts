@@ -124,7 +124,6 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
   const shelfSteelMat = getSolidMaterial(0x525a66, 0.55, 0.55);
   const crateRedMat = getSolidMaterial(0xb91c1c, 0.75, 0.08);
   const crateBlueMat = getSolidMaterial(0x1d4ed8, 0.75, 0.08);
-  const boxCardboardMat = getSolidMaterial(0xb08960, 0.88, 0.04);
   const deskWoodMat = getSolidMaterial(0x6b442a, 0.76, 0.08);
   const freezerMetalMat = getSolidMaterial(0xcbd5e1, 0.3, 0.78);
 
@@ -395,12 +394,13 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
   });
 
   // 2 High-Detail Openable Industrial Steel Cabinets along West wall
-  // (North tall supply cabinet 2.15 m, South climbable cabinet 1.85 m directly under Escape Vent!)
+  // (North Cabinet 2.00 m far right directly under Escape Vent; South Cabinet 1.85 m beside Desk)
   const shelfX = minX + 0.92;
-  const northShelfZ = freezerSplitZ + 1.85;
-  const southCabinetZ = freezerSplitZ + 4.55; // 25.95 — directly beneath the Escape Vent!
-  const cabinetH = 1.85;
-  const cabinetTopY = floorY + cabinetH;
+  const northShelfZ = freezerSplitZ + 1.45; // 22.85 — far right, directly beneath the Escape Vent!
+  const southCabinetZ = northShelfZ + 2.25; // 25.10 — right next to the North cabinet
+  const northCabinetH = 2.0;
+  const southCabinetH = 1.85;
+  const cabinetTopY = floorY + northCabinetH;
 
   const backroomCabinets = buildBazookaBackroomCabinets({
     wb,
@@ -411,21 +411,15 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
     floorY,
     northShelfZ,
     southCabinetZ,
-  });
-
-  // Sturdy wooden step crate between Manager's Desk (0.78 m) & South Cabinet (1.85 m) for effortless climbing
-  wb.placeBoxOn(0.72, 1.15, 0.72, shelfX + 0.02, floorY, southCabinetZ + 1.48, boxCardboardMat, {
-    collidePlayer: true,
-    castShadow: false,
-    tier: 'detail',
-    tag: 'bazooka-climb-step',
+    northCabinetH,
+    southCabinetH,
   });
 
   // ============================================================================
-  // Escape Ventilation Shaft & Removable Grate high on West Back Wall (above South Cabinet)
+  // Escape Ventilation Shaft & Removable Grate high on West Back Wall (far right, above North Cabinet)
   // ============================================================================
-  const ventZ = southCabinetZ;
-  const ventY = cabinetTopY + 1.05; // ~3.22 m (eye/chest level when standing on top of cabinet!)
+  const ventZ = northShelfZ;
+  const ventY = cabinetTopY + 1.05; // ~3.19 m (eye/chest level when standing on top of North cabinet!)
   const ventW = 0.96;
   const ventH = 0.78;
   const wallInnerX = minX + wallT; // 86.62
@@ -557,9 +551,9 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
     );
   }
 
-  // Manager's Corner Desk & Retro CRT Monitor in South-West corner
-  const deskX = minX + 1.55;
-  const deskZ = maxZ - 1.55;
+  // Manager's Desk & Retro CRT Monitor positioned close to the 2nd steel cabinet
+  const deskX = minX + 1.25;
+  const deskZ = southCabinetZ + 1.8; // 26.90 — right beside the 2nd cabinet with door clearance
   wb.placeBoxOn(1.5, 0.78, 0.85, deskX, floorY, deskZ, deskWoodMat, {
     collidePlayer: true,
     castShadow: false,
@@ -705,8 +699,8 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
       });
     };
 
-    // Backroom chairs, stool, crate & cart
-    spawnChair('bazooka-chair-1', 'Holzstuhl', deskX + 0.15, deskZ - 0.92, 0.25);
+    // Backroom chairs, stool, crate & cart (desk chair placed on +Z / left side facing the CRT monitor)
+    spawnChair('bazooka-chair-1', 'Holzstuhl', deskX - 0.2, deskZ + 0.82, Math.PI - 0.15);
     spawnChair('bazooka-chair-2', 'Holzstuhl', maxX - 1.15, freezerSplitZ + 1.35, -1.2);
     spawnStool('bazooka-stool-1', maxX - 1.25, freezerSplitZ + 4.1);
     spawnCrate('bazooka-crate-1', 'Schwere Getränkekiste', minX + 2.25, freezerSplitZ + 2.2, crateRedMat);
@@ -723,8 +717,8 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
       backroomCabinets.update(dt);
       if (playerPos) {
         playerOnCabinet =
-          playerPos.y >= floorY + 1.4 &&
-          playerPos.y <= floorY + 2.8 &&
+          playerPos.y >= floorY + 1.65 &&
+          playerPos.y <= floorY + 2.9 &&
           playerPos.x >= minX &&
           playerPos.x <= minX + 2.4 &&
           Math.abs(playerPos.z - ventZ) <= 2.2;

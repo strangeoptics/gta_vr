@@ -38,6 +38,7 @@
     <nav class="toc-bar" aria-label="Abschnitte auf dieser Seite">
       <strong>Sprungmarken:</strong>
       <a href="#waffen">Waffen, Kampf &amp; Outfits</a>
+      <a href="#zombie">Zombie-Ausbruch &amp; Survival</a>
       <a href="#wirtschaft">Wirtschaft, Profile &amp; DevPanel</a>
       <a href="#vr">Meta Quest 3 VR-System</a>
       <a href="#audio">3D-Audio, Radio, TV &amp; HUD</a>
@@ -90,6 +91,44 @@
       </div>
     </section>
 
+    <!-- 1b. Zombie-Ausbruch & Koop-Survival -->
+    <section class="section" id="zombie">
+      <div class="section-header">
+        <h2>Zombie-Ausbruch &amp; Koop-Survival-Modus</h2>
+        <span class="section-loc">src/zombie/* · DevPanel (Alt+D) · 4 Phasen &amp; 5 Archetypen</span>
+      </div>
+
+      <div class="card-grid-2">
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-pink">4 Eskalationsphasen</span>
+            <span class="badge badge-gold">5 Archetypen</span>
+            <span class="badge badge-cyan">Lärm- &amp; Sicht-KI</span>
+          </div>
+          <h3>Ausbruchsphasen, Wahrnehmung &amp; Gegnertypen</h3>
+          <ul>
+            <li><strong>Aktivierung im DevPanel (<kbd>Alt</kbd>+<kbd>D</kbd>):</strong> Ein-/Ausschalten des Ausbruchs sowie Direktwahl der Phasen <strong>1–4</strong>. Während des Zombie-Modus pausiert das <strong>PCPD-Fahndungssystem</strong> automatisch.</li>
+            <li><strong>4 Eskalationsphasen:</strong> <em>Phase 1</em> (Erste Vorfälle, Krankenwagen mit Blaulicht &amp; ferne Sirenen) → <em>Phase 2</em> (Ausnahmezustand &amp; erste Infizierte) → <em>Phase 3</em> (Stadtweiter Ausbruch &amp; Schwärme) → <em>Phase 4</em> (Kollaps / Voll-Apokalypse).</li>
+            <li><strong>5 Zombie-Archetypen:</strong> <em>Schlurfer</em> (zähe Masse), <em>Sprinter</em> (sehr schnell), <em>Koloss</em> (schwer gepanzert, hoher Schaden), <em>Säure-Spucker</em> (Fernkampf-Projektil) und <em>Kreischer</em> (alarmiert nahe Horden).</li>
+            <li><strong>Geräusch- &amp; Sichtlinien-KI:</strong> Zombies reagieren auf Sichtkegel (LOS) sowie Lärmquellen (Schüsse, Sprint, Fahrzeugmotoren) und können die <strong>Bazooka-Personaltür</strong> aufbrechen — verbarrikadierte Möbel erfordern pro Gegenstand einen zusätzlichen Zombie (<code>1 + N</code>).</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="badge-row">
+            <span class="badge badge-green">3 Survival-Standorte</span>
+            <span class="badge badge-purple">Notfall-Rundfunk</span>
+          </div>
+          <h3>Koop-Verteidigung, NPC-Panik &amp; Medien</h3>
+          <ul>
+            <li><strong>Koop-Survival-Verteidigung:</strong> Wellenverteidigung an 3 ikonischen Orten — <strong>Hotel Hedera</strong>, <strong>Bazooka Imbiss</strong> (inkl. Hinterzimmer-Barrikaden, Kühlraum &amp; Dach-Fluchtweg über den Lüftungsschacht) und <strong>Sunset Parkhaus</strong>.</li>
+            <li><strong>Reaktive NPC-Panik:</strong> Nähert sich ein Zombie auf unter 11,5 m, geraten sowohl Passanten als auch Ladenpersonal &amp; Gäste (z. B. im Bazooka Imbiss) in Panik und laufen schreiend davon.</li>
+            <li><strong>Krankenwagen &amp; Notfall-Rundfunk:</strong> Prozedurale Rettungswagen patrouillieren mit Blaulicht durch die Stadt; <strong>Palm FM 86.4</strong> sendet vorgenerierte deutsche <strong>ElevenLabs-Notfallmeldungen</strong> je Phase (<code>public/audio/zombie_news/*.mp3</code>), während <strong>PCN 86 News TV</strong> live auf Bio-Notstand-Ticker umschaltet.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
     <!-- 2. Wirtschaft & Profile -->
     <section class="section" id="wirtschaft">
       <div class="section-header">
@@ -120,7 +159,7 @@
           <ul>
             <li><strong>3 unabhängige Profile (<code>localStorage</code>):</strong> <em>Rico Vega</em>, <em>Elena Cruz</em> und <em>Alex Mercer</em> — jederzeit im Pause-Menü umbenennbar, wechselbar oder einzeln zurücksetzbar.</li>
             <li><strong>Persistenz:</strong> Speichert Geld, Outfit, Waffen/Munition, Inventar, Safehouse-Schlüssel (Hotel 301 &amp; Cliffside Villa), Club-Besitz sowie bis zu 3 auf dem Villa-Vorplatz geparkte Fahrzeuge inkl. Lackierung.</li>
-            <li><strong>DevPanel (<kbd>Alt</kbd>+<kbd>D</kbd>):</strong> Live-Weltkoordinaten &amp; Kompass, FPS/Draw-Call/LOD-Telemetrie, VR-Qualitätsmodus, Geld-Buttons, Komplett-Arsenal-Freischaltung und 3D-Geometrie-Auditor mit Teleport zu Findings.</li>
+            <li><strong>DevPanel (<kbd>Alt</kbd>+<kbd>D</kbd>):</strong> Live-Weltkoordinaten &amp; Kompass, FPS/Draw-Call/LOD-Telemetrie, VR-Qualitätsmodus, <strong>Zombie-Ausbruch-Steuerung (Toggle &amp; Phase 1–4)</strong>, Geld-Buttons, Komplett-Arsenal-Freischaltung und 3D-Geometrie-Auditor mit Teleport zu Findings.</li>
           </ul>
         </div>
       </div>
@@ -183,13 +222,13 @@
           <ul>
             <li><strong>HRTF-3D-Panner:</strong> Räumliches Audio folgt Kamera/VR-Headset — für Meeresrauschen, PCPD-Sirenen (Wail 1–2★ / Yelp 3–5★), K.I.T.T.-Cockpit-Lautsprecher, Club-Eclipse-DJ (mit Raum-Okklusion), Zooladen (Aquarium, Wellensittiche, Neonbrummen) sowie Backrooms-Geräusche (Schritte, Bewegungen &amp; Kreatur).</li>
             <li><strong>Dimensions-Soundscapes:</strong> Eigene Klangkulissen für Kreidezeit (Zikaden, Dinos, T-Rex-Brüllen) und Backrooms (60/120/240-Hz-Leuchtstoffbrummen, räumliche Teppich-Schritte, leises Scharren/Rascheln sowie schrill verzerrtes mechanisches Kreischen &amp; Brüllen der Kreatur).</li>
-            <li><strong>Musik &amp; Sprache:</strong> 80er-Synthwave-Loop (~96 BPM, <kbd>M</kbd>) mit automatischem Ducking bei Sprache/TV; 3 umschaltbare Club-Beat-Synthesizer; vorgenerierte deutsche Neural-Voices für K.I.T.T., PCPD-Polizeifunk, Palm FM 86.4 (DJ &amp; Spots), Weltraum-Lift-KI sowie markante NPCs (24/7-Kassierer, Hehler Enzo &amp; Pay-'n'-Spray-Mechaniker).</li>
+            <li><strong>Musik &amp; Sprache:</strong> 80er-Synthwave-Loop (~96 BPM, <kbd>M</kbd>) mit automatischem Ducking bei Sprache/TV; 3 umschaltbare Club-Beat-Synthesizer; vorgenerierte deutsche Neural-Voices für K.I.T.T., PCPD-Polizeifunk, Palm FM 86.4 (DJ, Spots &amp; <strong>Zombie-Notfallmeldungen</strong>), Weltraum-Lift-KI sowie markante NPCs (24/7-Kassierer, Hehler Enzo &amp; Pay-'n'-Spray-Mechaniker).</li>
           </ul>
         </div>
         <div class="card">
           <h3>PCN 86 News TV, Minimap &amp; HUD</h3>
           <ul>
-            <li><strong>PCN 86 — Palm City News:</strong> Animierter 512×384-CRT-Fernsehsender (in Zimmer 301 &amp; Cliffside Villa) mit 5 Segmenten (Abendnachrichten mit Rick Vega, Chopper-4-Verfolgung, Wetter, Werbung, Börse), Lauftext-Ticker, VHS-Umschalt-Static &amp; deutscher Sprachausgabe.</li>
+            <li><strong>PCN 86 — Palm City News:</strong> Animierter 512×384-CRT-Fernsehsender (in Zimmer 301 &amp; Cliffside Villa) mit 5 Segmenten (Abendnachrichten mit Rick Vega, Chopper-4-Verfolgung, Wetter, Werbung, Börse), Lauftext-Ticker, VHS-Umschalt-Static, deutscher Sprachausgabe und Live-<strong>Bio-Notstand-Sondersendung</strong> bei aktivem Zombie-Ausbruch.</li>
             <li><strong>Rotierende 2D-Minimap:</strong> Zeigt Straßen, Strände, Hafen, Felsküste, Schiffe (mit Bug-Spitze), Autos, Polizei inkl. Suchkegeln sowie Spezial-Modi für Kreidezeit, Backrooms (<em>KEIN SIGNAL</em>) und Raumstation GEO-1.</li>
             <li><strong>Deutsches Neon-HUD:</strong> Geld, HP, Zone, Waffe/Munition, Tacho, Fahndungssterne, K.I.T.T.-Untertitel, Bazooka-Ticket und kontextuelle Hinweise.</li>
           </ul>
