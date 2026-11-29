@@ -12,6 +12,7 @@ import {
   makeCanvasTexture,
 } from '../kit/MaterialLibrary';
 import { buildBazookaFreezerDetail } from './BazookaFreezerDetail';
+import { buildBazookaBackroomCabinets } from './BazookaBackroomCabinets';
 
 export interface BazookaBackroomDeps {
   scene: THREE.Scene;
@@ -29,13 +30,14 @@ export interface BazookaBackroomDeps {
   maxZ: number; // 30.0 (z1)
   baseY: number;
   lowerH: number;
+  roofY: number;
   terracottaMat: THREE.Material;
   kitchenWallMat: THREE.Material;
 }
 
 export interface BazookaBackroomHandle {
   readonly group: THREE.Group;
-  update(elapsed: number, dt: number): void;
+  update(elapsed: number, dt: number, playerPos?: THREE.Vector3): void;
 }
 
 function getBackroomSignTexture(
@@ -76,6 +78,7 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
     maxZ,
     baseY,
     lowerH,
+    roofY,
     terracottaMat,
     kitchenWallMat,
   } = deps;
@@ -391,23 +394,167 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
     castShadow: false,
   });
 
-  // 2 Storage Shelves along West wall
+  // 2 High-Detail Openable Industrial Steel Cabinets along West wall
+  // (North tall supply cabinet 2.15 m, South climbable cabinet 1.85 m directly under Escape Vent!)
   const shelfX = minX + 0.92;
-  for (const sz of [freezerSplitZ + 1.85, freezerSplitZ + 4.55]) {
-    wb.placeBoxOn(0.76, 2.15, 2.2, shelfX, floorY, sz, shelfSteelMat, {
-      collidePlayer: true,
-      castShadow: false,
-      tier: 'detail',
-      tag: 'bazooka-backroom-shelf',
-    });
-    wb.placeBoxOn(0.54, 0.34, 0.68, shelfX, floorY + 2.15, sz - 0.5, boxCardboardMat, {
-      castShadow: false,
-      tier: 'detail',
-    });
-    wb.placeBoxOn(0.48, 0.3, 0.56, shelfX, floorY + 2.15, sz + 0.45, crateRedMat, {
-      castShadow: false,
-      tier: 'detail',
-    });
+  const northShelfZ = freezerSplitZ + 1.85;
+  const southCabinetZ = freezerSplitZ + 4.55; // 25.95 — directly beneath the Escape Vent!
+  const cabinetH = 1.85;
+  const cabinetTopY = floorY + cabinetH;
+
+  const backroomCabinets = buildBazookaBackroomCabinets({
+    wb,
+    interiorGroup,
+    interactables: deps.interactables,
+    onNotice: deps.onNotice,
+    shelfX,
+    floorY,
+    northShelfZ,
+    southCabinetZ,
+  });
+
+  // Sturdy wooden step crate between Manager's Desk (0.78 m) & South Cabinet (1.85 m) for effortless climbing
+  wb.placeBoxOn(0.72, 1.15, 0.72, shelfX + 0.02, floorY, southCabinetZ + 1.48, boxCardboardMat, {
+    collidePlayer: true,
+    castShadow: false,
+    tier: 'detail',
+    tag: 'bazooka-climb-step',
+  });
+
+  // ============================================================================
+  // Escape Ventilation Shaft & Removable Grate high on West Back Wall (above South Cabinet)
+  // ============================================================================
+  const ventZ = southCabinetZ;
+  const ventY = cabinetTopY + 1.05; // ~3.22 m (eye/chest level when standing on top of cabinet!)
+  const ventW = 0.96;
+  const ventH = 0.78;
+  const wallInnerX = minX + wallT; // 86.62
+
+  const ventMetalMat = getSolidMaterial(0x64748b, 0.42, 0.72);
+  const ventDarkShaftMat = getSolidMaterial(0x0b0e14, 0.95, 0.05);
+
+  // Dark recessed shaft opening & galvanized frame mounted on West wall
+  wb.addBox(0.08, ventH - 0.08, ventW - 0.08, wallInnerX + 0.02, ventY, ventZ, ventDarkShaftMat, {
+    castShadow: false,
+    tier: 'detail',
+  });
+  wb.addBox(0.12, 0.06, ventW + 0.06, wallInnerX + 0.05, ventY + ventH * 0.5, ventZ, ventMetalMat, {
+    castShadow: false,
+    tier: 'detail',
+  });
+  wb.addBox(0.12, 0.06, ventW + 0.06, wallInnerX + 0.05, ventY - ventH * 0.5, ventZ, ventMetalMat, {
+    castShadow: false,
+    tier: 'detail',
+  });
+  wb.addBox(0.12, ventH, 0.06, wallInnerX + 0.05, ventY, ventZ - ventW * 0.5, ventMetalMat, {
+    castShadow: false,
+    tier: 'detail',
+  });
+  wb.addBox(0.12, ventH, 0.06, wallInnerX + 0.05, ventY, ventZ + ventW * 0.5, ventMetalMat, {
+    castShadow: false,
+    tier: 'detail',
+  });
+
+  // Removable Slatted Vent Cover (Verblendung) — detaches and drops to floor as a GrabbableProp!
+  const ventCoverGroup = new THREE.Group();
+  ventCoverGroup.name = 'Bazooka-VentCover';
+  const coverFrame = new THREE.Mesh(new THREE.BoxGeometry(0.04, ventH - 0.04, ventW - 0.04), mats.chrome);
+  ventCoverGroup.add(coverFrame);
+  const slatGeo = new THREE.BoxGeometry(0.055, 0.035, ventW - 0.14);
+  for (let s = -2; s <= 2; s++) {
+    const slat = new THREE.Mesh(slatGeo, ventMetalMat);
+    slat.position.set(0.01, s * 0.125, 0);
+    slat.rotation.z = 0.25;
+    ventCoverGroup.add(slat);
+  }
+  ventCoverGroup.position.set(wallInnerX + 0.11, ventY, ventZ);
+  interiorGroup.add(ventCoverGroup);
+
+  let ventCoverRemoved = false;
+  let playerOnCabinet = false;
+  let ventCoverProp: GrabbableProp | null = null;
+
+  const ventEscapeInteractable: WorldInteractable = {
+    id: 'bazooka-vent-escape',
+    label: '[F] Durch Lüftungsschacht aufs Dach entkommen',
+    getLabel: () => {
+      if (!ventCoverRemoved) return '';
+      return playerOnCabinet
+        ? '[F] Durch Lüftungsschacht aufs Dach entkommen'
+        : '[F] Lüftungsschacht (zu hoch — klettere auf den Schrank!)';
+    },
+    position: new THREE.Vector3(wallInnerX + 0.45, ventY - 0.2, ventZ),
+    radius: 0, // Activated once vent cover is removed
+    targetPosition: new THREE.Vector3(minX + 2.8, roofY + 0.05, ventZ),
+    targetYaw: Math.PI * 0.5,
+    onInteract: () => {
+      deps.onNotice?.('🪜 Durch den Lüftungsschacht aufs Bazooka-Dach entkommen!');
+    },
+  };
+
+  const roofReturnInteractable: WorldInteractable = {
+    id: 'bazooka-roof-vent-return',
+    label: '[F] Durch Lüftungsschacht zurück ins Hinterzimmer',
+    getLabel: () =>
+      ventCoverRemoved ? '[F] Durch Lüftungsschacht zurück ins Hinterzimmer' : '',
+    position: new THREE.Vector3(minX + 1.6, roofY + 0.7, ventZ),
+    radius: 0, // Activated once vent cover is removed
+    targetPosition: new THREE.Vector3(minX + 2.25, floorY + 0.05, ventZ),
+    targetYaw: Math.PI * 0.5,
+    onInteract: () => {
+      deps.onNotice?.('🪜 Durch den Lüftungsschacht zurück ins Bazooka-Hinterzimmer geklettert.');
+    },
+  };
+
+  const ventRemoveInteractable: WorldInteractable = {
+    id: 'bazooka-vent-remove-cover',
+    label: '[F] Lüftungs-Verblendung entfernen',
+    getLabel: () => {
+      if (ventCoverRemoved) return '';
+      return playerOnCabinet
+        ? '[F] Lüftungs-Verblendung entfernen'
+        : '[F] Lüftungsschacht (klettere erst auf den Schrank!)';
+    },
+    position: new THREE.Vector3(wallInnerX + 0.45, ventY - 0.2, ventZ),
+    radius: 2.35,
+    onInteract: () => {
+      if (ventCoverRemoved) return;
+      if (!playerOnCabinet) {
+        deps.onNotice?.('🪜 Zu hoch! Springe erst über den Schreibtisch auf den Schrank.');
+        return;
+      }
+      ventCoverRemoved = true;
+      ventRemoveInteractable.radius = 0; // Disable so escape interactable takes priority immediately
+      ventEscapeInteractable.radius = 2.45;
+      roofReturnInteractable.radius = 2.45;
+      if (deps.grabbables && !ventCoverProp) {
+        ventCoverProp = {
+          id: 'bazooka-vent-cover-prop',
+          label: 'Lüftungsgitter',
+          mesh: ventCoverGroup,
+          grabRadius: 0.52,
+          centerOffsetY: 0,
+          velocity: new THREE.Vector3(1.4, 0.55, 0.25),
+          angularVelocity: new THREE.Vector3(1.8, 0.6, -2.2),
+          bounciness: 0.28,
+          held: false,
+          sleeping: false,
+        };
+        deps.grabbables.push(ventCoverProp);
+      } else {
+        ventCoverGroup.position.set(wallInnerX + 1.5, floorY + 0.05, ventZ);
+        ventCoverGroup.rotation.z = Math.PI * 0.5;
+      }
+      deps.onNotice?.('🔧 Lüftungs-Verblendung entfernt! Drücke nochmal [F] zum Einsteigen aufs Dach.');
+    },
+  };
+
+  if (deps.interactables) {
+    deps.interactables.push(
+      ventRemoveInteractable,
+      ventEscapeInteractable,
+      roofReturnInteractable
+    );
   }
 
   // Manager's Corner Desk & Retro CRT Monitor in South-West corner
@@ -571,8 +718,21 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
 
   return {
     group: interiorGroup,
-    update(elapsed: number, dt: number): void {
+    update(elapsed: number, dt: number, playerPos?: THREE.Vector3): void {
       freezerDetail.update(elapsed, dt);
+      backroomCabinets.update(dt);
+      if (playerPos) {
+        playerOnCabinet =
+          playerPos.y >= floorY + 1.4 &&
+          playerPos.y <= floorY + 2.8 &&
+          playerPos.x >= minX &&
+          playerPos.x <= minX + 2.4 &&
+          Math.abs(playerPos.z - ventZ) <= 2.2;
+        // Only expose escape teleport once standing on the cabinet & cover removed
+        if (ventCoverRemoved) {
+          ventEscapeInteractable.radius = playerOnCabinet ? 2.25 : 0;
+        }
+      }
       const target = freezerDoorOpen ? 1 : 0;
       const step = Math.min(1, dt * 5.5);
       freezerDoorAmount += (target - freezerDoorAmount) * step;

@@ -513,6 +513,7 @@ export function buildStorefrontBlock(
       maxZ: z1,
       baseY,
       lowerH,
+      roofY: upperY0 + upperH,
       terracottaMat,
       kitchenWallMat,
     });
@@ -708,12 +709,42 @@ export function buildStorefrontBlock(
       phase: 2.1,
     });
 
-    // Upper 2nd-Story Cream Volume & Recessed Windows (via BuildKit.addRecessedWindow)
+    // Upper 2nd-Story Cream Volume & Walkable Roof (y = upperY0 + upperH ≈ 8.96 m)
+    const roofY = upperY0 + upperH;
     kit.placeBoxOn(dX, upperH, wZ, xMid, upperY0, zMid, [
       mats.creamStucco, mats.creamStucco, mats.roof, mats.roof, mats.creamStucco, mats.creamStucco,
-    ], { cameraBlock: true });
+    ], { collidePlayer: true, cameraBlock: true, tag: 'bazooka-upper-roof' });
     kit.addBox(dX + 0.26, 0.22, wZ + 0.26, xMid, upperY0 - 0.04, zMid, mats.creamStucco, { castShadow: false });
-    kit.placeBoxOn(dX + 0.28, 0.3, wZ + 0.28, xMid, upperY0 + upperH, zMid, blueTrimMat, { castShadow: false });
+    kit.placeBoxOn(dX + 0.28, 0.26, wZ + 0.28, xMid, roofY - 0.28, zMid, blueTrimMat, { castShadow: false });
+
+    // Rooftop HVAC Escape Vent Housing (aligned with Backroom West wall vent at x = petMaxX + 1.25, z = 25.95)
+    const roofVentX = petMaxX + 1.25;
+    const roofVentZ = z0 + 9.95;
+    kit.placeBoxOn(1.35, 1.05, 1.35, roofVentX, roofY, roofVentZ, mats.chrome, {
+      collidePlayer: true,
+      castShadow: false,
+      tier: 'detail',
+      tag: 'bazooka-roof-vent-box',
+    });
+    kit.addBox(0.08, 0.72, 0.88, roofVentX + 0.68, roofY + 0.52, roofVentZ, mats.darkMetal, {
+      castShadow: false,
+      tier: 'detail',
+    });
+
+    ctx.zoneVolumes?.push({
+      minX: minX - 0.5,
+      maxX: frontX + 0.5,
+      minZ: z0 - 0.5,
+      maxZ: z1 + 0.5,
+      priority: 28,
+      resolveName: (wx, wy, wz) => {
+        if (wy >= roofY - 0.8) return 'Bazooka Imbiss — Dach';
+        if (wx >= petMaxX && wx < kitMinX) {
+          return wz < z0 + 5.4 ? 'Bazooka Imbiss — Kühlraum (-18°C)' : 'Bazooka Imbiss — Hinterzimmer';
+        }
+        return 'Bazooka Imbiss';
+      },
+    });
 
     for (let i = 0; i < 3; i++) {
       kit.addRecessedWindow({
@@ -1076,7 +1107,7 @@ export function buildStorefrontBlock(
         }
       }
       bazookaKitchen?.update(elapsed, dt, playerPos);
-      bazookaBackroom?.update(elapsed, dt);
+      bazookaBackroom?.update(elapsed, dt, playerPos);
       nyPetShop?.update(elapsed, dt, playerPos);
       supermarket247?.update(elapsed, dt);
     },
