@@ -1,10 +1,14 @@
 import { defineConfig } from 'vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 import { multiplayerRelayPlugin } from './scripts/mp-relay.mjs';
+import { editorSavePlugin } from './scripts/editor-save-plugin.mjs';
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: mode === 'vr' ? [basicSsl(), multiplayerRelayPlugin()] : [multiplayerRelayPlugin()],
+  plugins:
+    mode === 'vr'
+      ? [basicSsl(), multiplayerRelayPlugin(), editorSavePlugin()]
+      : [multiplayerRelayPlugin(), editorSavePlugin()],
   server: mode === 'vr' ? { host: true } : undefined,
   build: {
     target: 'es2022',
@@ -34,6 +38,8 @@ export default defineConfig(({ mode }) => ({
           if (
             id.includes('/src/world/kit/') ||
             id.includes('\\src\\world\\kit\\') ||
+            id.includes('/src/world/editor/') ||
+            id.includes('\\src\\world\\editor\\') ||
             id.includes('/src/engine/') ||
             id.includes('\\src\\engine\\') ||
             id.includes('CityLayout.ts') ||

@@ -2,8 +2,36 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { setAuditParts, type AuditPartMeta } from '../../engine/GeometryProvenance';
 import type { AABB, CameraZoneVolume, WorldZoneVolume } from '../../types';
+import {
+  composeOverrideMatrix,
+  getWorldOverride,
+  isEditorBuildMode,
+  registerEditableObject,
+  transformAabbByMatrix,
+} from '../editor/EditorData';
 
 export type LodTier = 'shell' | 'detail';
+
+export interface EditableScopeOptions {
+  /** World-space pivot for rotation, scaling, and editor gizmo placement. */
+  anchorX: number;
+  anchorY: number;
+  anchorZ: number;
+  /** Human-readable German label shown in the desktop editor. */
+  label?: string;
+  /** Optional explicit globally unique ID (auto-generated deterministically if omitted). */
+  explicitId?: string;
+}
+
+interface ActiveEditableScope {
+  readonly id: string;
+  readonly label: string;
+  readonly anchorX: number;
+  readonly anchorY: number;
+  readonly anchorZ: number;
+  readonly matrix: THREE.Matrix4 | null;
+  readonly editorGroup: THREE.Group | null;
+}
 
 export interface BuildKitContext {
   scene: THREE.Scene;
@@ -318,10 +346,13 @@ export class WorldBuilder {
   };
   private defaultTier: LodTier | 'auto' = 'auto';
   private readonly tmpMatrix = new THREE.Matrix4();
+  private readonly tmpAnchorMatrix = new THREE.Matrix4();
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpScale = new THREE.Vector3(1, 1, 1);
   private readonly tmpEuler = new THREE.Euler();
+  private readonly editableKeyCounts = new Map<string, number>();
+  private activeEditableScope: ActiveEditableScope | null = null;
 
   constructor(ctx: BuildKitContext, name: string, parent?: THREE.Object3D) {
     this.group = new THREE.Group();
@@ -349,12 +380,124 @@ export class WorldBuilder {
     if (z + pad > this.extraDetailBounds.maxZ) this.extraDetailBounds.maxZ = z + pad;
   }
 
+  /**
+   * Wraps a logical prop or object build call in a deterministic editable scope.
+   * - Normal game / VR mode: applies any saved override from `world-overrides.json`
+   *   directly to batched geometry and colliders (zero extra draw calls), or skips
+   *   the object completely if `deleted: true`.
+   * - Desktop Editor mode: emits an individual `THREE.Group` pivoted at the anchor
+   *   so raycasting and `TransformControls` can select and move it directly.
+   */
+  public editable(key: string, opts: EditableScopeOptions, buildFn: () => void): void {
+    const count = this.editableKeyCounts.get(key) ?? 0;
+    this.editableKeyCounts.set(key, count + 1);
+    const id = opts.explicitId ?? `${this.group.name}:${key}#${count}`;
+    const label = opts.label ?? key;
+    const override = getWorldOverride(id);
+    const prevScope = this.activeEditableScope;
+
+    if (!isEditorBuildMode()) {
+      if (override?.deleted === true) {
+        return;
+      }
+      let matrix: THREE.Matrix4 | null = null;
+      if (override) {
+        const composed = new THREE.Matrix4();
+        if (composeOverrideMatrix(opts.anchorX, opts.anchorY, opts.anchorZ, override, composed)) {
+          matrix = composed;
+        }
+      }
+      this.activeEditableScope = {
+        id,
+        label,
+        anchorX: opts.anchorX,
+        anchorY: opts.anchorY,
+        anchorZ: opts.anchorZ,
+        matrix,
+        editorGroup: null,
+      };
+      try {
+        buildFn();
+      } finally {
+        this.activeEditableScope = prevScope;
+      }
+      return;
+    }
+
+    const editorGroup = new THREE.Group();
+    editorGroup.name = `editable:${id}`;
+    editorGroup.userData.editorId = id;
+    editorGroup.userData.editorLabel = label;
+    editorGroup.position.set(
+      opts.anchorX + (override?.dx ?? 0),
+      opts.anchorY + (override?.dy ?? 0),
+      opts.anchorZ + (override?.dz ?? 0)
+    );
+    editorGroup.rotation.set(override?.rotX ?? 0, override?.rotY ?? 0, override?.rotZ ?? 0);
+    editorGroup.scale.set(override?.scaleX ?? 1, override?.scaleY ?? 1, override?.scaleZ ?? 1);
+    editorGroup.visible = !(override?.deleted === true);
+    this.group.add(editorGroup);
+
+    this.activeEditableScope = {
+      id,
+      label,
+      anchorX: opts.anchorX,
+      anchorY: opts.anchorY,
+      anchorZ: opts.anchorZ,
+      matrix: null,
+      editorGroup,
+    };
+    try {
+      buildFn();
+    } finally {
+      this.activeEditableScope = prevScope;
+    }
+
+    registerEditableObject({
+      id,
+      label,
+      builderName: this.group.name,
+      anchor: new THREE.Vector3(opts.anchorX, opts.anchorY, opts.anchorZ),
+      group: editorGroup,
+    });
+  }
+
+  /**
+   * Attaches a custom unbatched Object3D (e.g. a small prop group) so it respects
+   * any active `editable(...)` scope in both normal game mode and desktop editor mode.
+   */
+  public addEditableObject(obj: THREE.Object3D, tier: LodTier = 'detail'): void {
+    const scope = this.activeEditableScope;
+    if (scope?.editorGroup) {
+      obj.position.x -= scope.anchorX;
+      obj.position.y -= scope.anchorY;
+      obj.position.z -= scope.anchorZ;
+      obj.traverse((child) => {
+        child.userData.editorId = scope.id;
+      });
+      scope.editorGroup.add(obj);
+      return;
+    }
+    if (scope?.matrix) {
+      obj.updateMatrix();
+      obj.matrix.premultiply(scope.matrix);
+      obj.matrix.decompose(obj.position, obj.quaternion, obj.scale);
+    }
+    if (tier === 'detail') {
+      this.detailGroup.add(obj);
+    } else {
+      this.shellGroup.add(obj);
+    }
+  }
+
   public addCollider(box: AABB): void {
-    this.colliders.push(box);
+    const scopeMatrix = this.activeEditableScope?.matrix;
+    this.colliders.push(scopeMatrix ? transformAabbByMatrix(box, scopeMatrix) : box);
   }
 
   public addVehicleCollider(box: AABB): void {
-    this.solidVehicleColliders.push(box);
+    const scopeMatrix = this.activeEditableScope?.matrix;
+    this.solidVehicleColliders.push(scopeMatrix ? transformAabbByMatrix(box, scopeMatrix) : box);
   }
 
   /**
@@ -386,6 +529,25 @@ export class WorldBuilder {
     this.tmpEuler.set(opts?.rotX ?? 0, opts?.rotY ?? 0, opts?.rotZ ?? 0);
     this.tmpQuat.setFromEuler(this.tmpEuler);
     this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+
+    const scope = this.activeEditableScope;
+    if (scope?.editorGroup) {
+      this.tmpAnchorMatrix.makeTranslation(-scope.anchorX, -scope.anchorY, -scope.anchorZ);
+      this.tmpMatrix.premultiply(this.tmpAnchorMatrix);
+      const localGeo = normalizeForMerge(geo, this.tmpMatrix);
+      geo.dispose();
+      const mesh = new THREE.Mesh(localGeo, mat);
+      mesh.name = opts?.tag ? `${this.group.name}:${opts.tag}` : this.group.name;
+      mesh.castShadow = opts?.castShadow ?? true;
+      mesh.receiveShadow = receiveShadow;
+      mesh.userData.editorId = scope.id;
+      scope.editorGroup.add(mesh);
+      return;
+    }
+
+    if (scope?.matrix) {
+      this.tmpMatrix.premultiply(scope.matrix);
+    }
 
     const normalized = normalizeForMerge(geo, this.tmpMatrix);
     geo.dispose();
@@ -431,6 +593,7 @@ export class WorldBuilder {
     }
 
     const isAxisAligned =
+      !scope?.matrix &&
       Math.abs(opts?.rotX ?? 0) < 1e-4 &&
       Math.abs(opts?.rotY ?? 0) < 1e-4 &&
       Math.abs(opts?.rotZ ?? 0) < 1e-4;
@@ -474,8 +637,8 @@ export class WorldBuilder {
         maxZ: z + d * 0.5,
         tag: opts.tag ?? this.group.name,
       };
-      if (opts.collidePlayer) this.colliders.push(box);
-      if (opts.collideVehicle) this.solidVehicleColliders.push(box);
+      if (opts.collidePlayer) this.addCollider(box);
+      if (opts.collideVehicle) this.addVehicleCollider(box);
     }
 
     const geo = new THREE.BoxGeometry(w, h, d);
@@ -500,13 +663,27 @@ export class WorldBuilder {
 
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = opts?.tag ? `${this.group.name}:${opts.tag}` : this.group.name;
-    mesh.position.set(x, y, z);
     mesh.castShadow =
       resolvedTier === 'detail' && Math.max(w, h, d) < 0.85 ? false : (opts?.castShadow ?? true);
     mesh.receiveShadow = opts?.receiveShadow ?? true;
+
+    const scope = this.activeEditableScope;
+    if (scope?.editorGroup) {
+      mesh.position.set(x - scope.anchorX, y - scope.anchorY, z - scope.anchorZ);
+      mesh.userData.editorId = scope.id;
+      scope.editorGroup.add(mesh);
+      return;
+    }
+
+    mesh.position.set(x, y, z);
+    if (scope?.matrix) {
+      mesh.updateMatrix();
+      mesh.matrix.premultiply(scope.matrix);
+      mesh.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
+    }
     if (resolvedTier === 'detail') {
       this.detailGroup.add(mesh);
-      this.expandDetailBounds(x, z, Math.max(w, d) * 0.5);
+      this.expandDetailBounds(mesh.position.x, mesh.position.z, Math.max(w, d) * 0.5);
     } else {
       this.shellGroup.add(mesh);
     }
@@ -548,7 +725,7 @@ export class WorldBuilder {
   ): void {
     const slabTag = tag ?? 'interior-slab';
     if (collidePlayer) {
-      this.colliders.push({
+      this.addCollider({
         minX: x - w * 0.5,
         maxX: x + w * 0.5,
         minY: surfaceY,
