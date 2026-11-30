@@ -258,29 +258,48 @@ kbd {
 .catalog-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  padding: 7px 8px;
-  border-radius: 5px;
+  padding: 5px 6px;
+  border-radius: 6px;
   border: 1px solid transparent;
 }
 
 .catalog-row:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.045);
   border-color: var(--border);
 }
 
+.catalog-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+  border: 1px solid #3b465e;
+  background: #283246;
+  object-fit: cover;
+  flex-shrink: 0;
+  display: block;
+}
+
+.catalog-row .obj-row-main {
+  flex: 1;
+}
+
 .catalog-add-btn {
-  height: 24px;
-  padding: 0 8px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   background: linear-gradient(135deg, #db2777, #9333ea);
   border: 1px solid #ec4899;
-  border-radius: 4px;
+  border-radius: 5px;
   color: #fff;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 16px;
+  line-height: 1;
+  font-weight: 700;
   cursor: pointer;
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .catalog-add-btn:hover {

@@ -30,6 +30,7 @@ import { getCatalogPropDef, spawnEditorCatalogProp } from '../world/editor/PropR
 import { EditorCameraController } from './EditorCameraController';
 import { cloneOverride, clonePlacedProp, EditorHistory } from './EditorHistory';
 import { EditorUiController } from './EditorUiController';
+import { renderPropCatalogThumbnails } from './PropThumbnailRenderer';
 
 interface TeleportPreset {
   x: number;
@@ -519,6 +520,7 @@ async function bootstrapEditor(): Promise<void> {
   });
 
   ui.setRecords(getEditableObjects());
+  ui.setCatalogThumbnails(renderPropCatalogThumbnails(renderer, scene));
   ui.setHistoryState(false, false);
   ui.hideLoading();
 
@@ -627,16 +629,16 @@ async function bootstrapEditor(): Promise<void> {
       return;
     }
 
-    if (isFormTarget(e.target) || camCtrl.isLooking()) return;
+    if (isFormTarget(e.target)) return;
 
     switch (e.code) {
-      case 'KeyW':
+      case 'Digit1':
         setTransformMode('translate');
         break;
-      case 'KeyE':
+      case 'Digit2':
         setTransformMode('rotate');
         break;
-      case 'KeyR':
+      case 'Digit3':
         setTransformMode('scale');
         break;
       case 'KeyX':

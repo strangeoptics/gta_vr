@@ -119,21 +119,12 @@ export class EditorCameraController {
     let rightInput = 0;
     let upInput = 0;
 
-    if (this.looking) {
-      if (this.keys.has('KeyW')) forwardInput += 1;
-      if (this.keys.has('KeyS')) forwardInput -= 1;
-      if (this.keys.has('KeyD')) rightInput += 1;
-      if (this.keys.has('KeyA')) rightInput -= 1;
-      if (this.keys.has('KeyE') || this.keys.has('Space')) upInput += 1;
-      if (this.keys.has('KeyQ')) upInput -= 1;
-    }
-
-    if (this.keys.has('ArrowUp')) forwardInput += 1;
-    if (this.keys.has('ArrowDown')) forwardInput -= 1;
-    if (this.keys.has('ArrowRight')) rightInput += 1;
-    if (this.keys.has('ArrowLeft')) rightInput -= 1;
-    if (this.keys.has('PageUp')) upInput += 1;
-    if (this.keys.has('PageDown')) upInput -= 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forwardInput += 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) forwardInput -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) rightInput += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) rightInput -= 1;
+    if (this.keys.has('KeyE') || this.keys.has('Space') || this.keys.has('PageUp')) upInput += 1;
+    if (this.keys.has('KeyQ') || this.keys.has('PageDown')) upInput -= 1;
 
     if (forwardInput === 0 && rightInput === 0 && upInput === 0) return;
 

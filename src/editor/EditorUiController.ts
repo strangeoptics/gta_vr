@@ -108,6 +108,7 @@ export class EditorUiController {
   private searchQuery = '';
   private activeCategory: 'all' | PropCategory = 'all';
   private catalogQuery = '';
+  private catalogThumbnails: ReadonlyMap<string, string> = new Map();
   private selectedRecord: EditableObjectRecord | null = null;
   private allRecords: readonly EditableObjectRecord[] = [];
   private toastTimer: number | null = null;
@@ -128,6 +129,11 @@ export class EditorUiController {
   public setRecords(records: readonly EditableObjectRecord[]): void {
     this.allRecords = records;
     this.renderObjectList();
+  }
+
+  public setCatalogThumbnails(thumbnails: ReadonlyMap<string, string>): void {
+    this.catalogThumbnails = thumbnails;
+    this.renderCatalogList();
   }
 
   public setSelectedRecord(record: EditableObjectRecord | null): void {
@@ -273,6 +279,14 @@ export class EditorUiController {
       const row = document.createElement('div');
       row.className = 'catalog-row';
 
+      const thumbUrl = this.catalogThumbnails.get(def.type);
+      const thumbEl = document.createElement('img');
+      thumbEl.className = 'catalog-thumb';
+      thumbEl.alt = def.label;
+      if (thumbUrl) {
+        thumbEl.src = thumbUrl;
+      }
+
       const main = document.createElement('div');
       main.className = 'obj-row-main';
       const nameEl = document.createElement('div');
@@ -286,9 +300,11 @@ export class EditorUiController {
       const addBtn = document.createElement('button');
       addBtn.className = 'catalog-add-btn';
       addBtn.dataset.propType = def.type;
-      addBtn.textContent = '+ Einfügen';
+      addBtn.textContent = '+';
+      addBtn.title = `${def.label} einfügen`;
+      addBtn.setAttribute('aria-label', `${def.label} einfügen`);
 
-      row.append(main, addBtn);
+      row.append(thumbEl, main, addBtn);
       frag.appendChild(row);
     }
 

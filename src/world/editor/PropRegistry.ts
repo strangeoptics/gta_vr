@@ -223,38 +223,30 @@ function buildFireHydrant(wb: WorldBuilder): void {
 function buildPalmTree(wb: WorldBuilder): void {
   const trunk = getSolidMaterial(0x7c5a3e, 0.9, 0.02);
   const leaf = getSolidMaterial(0x2d7a3e, 0.76, 0.04);
-  const coco = getSolidMaterial(0x4a321d, 0.85, 0.04);
 
-  const segments = 6;
+  const segments = 5;
   let cx = 0;
   for (let i = 0; i < segments; i++) {
-    const h = 1.25;
-    const rBot = 0.26 - i * 0.025;
-    const rTop = 0.23 - i * 0.025;
-    cx += i * 0.05;
-    wb.addStaticGeometry(new THREE.CylinderGeometry(rTop, rBot, h, 7), trunk, cx, i * 1.18 + h * 0.5, 0, {
-      rotZ: -0.05 * i,
+    const h = 1.48;
+    const rBot = 0.26 - i * 0.03;
+    const rTop = 0.22 - i * 0.03;
+    cx += i * 0.06;
+    wb.addStaticGeometry(new THREE.CylinderGeometry(rTop, rBot, h, 5, 1, true), trunk, cx, i * 1.4 + h * 0.5, 0, {
+      rotZ: -0.055 * i,
       castShadow: true,
-      tier: 'shell',
+      tier: 'detail',
     });
   }
 
-  const topY = segments * 1.18 + 0.1;
-  for (let i = 0; i < 7; i++) {
-    const angle = (i / 7) * Math.PI * 2;
+  const topY = segments * 1.4 + 0.1;
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2;
     const fx = cx + Math.cos(angle) * 1.35;
     const fz = Math.sin(angle) * 1.35;
     wb.addStaticGeometry(new THREE.BoxGeometry(2.7, 0.07, 0.52), leaf, fx, topY - 0.12, fz, {
       rotY: -angle,
       rotZ: -0.32,
       castShadow: true,
-      tier: 'shell',
-    });
-  }
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    wb.addStaticGeometry(new THREE.SphereGeometry(0.13, 7, 6), coco, cx + Math.cos(a) * 0.22, topY - 0.28, Math.sin(a) * 0.22, {
-      castShadow: false,
       tier: 'detail',
     });
   }
@@ -306,11 +298,11 @@ function buildNeonTotem(wb: WorldBuilder): void {
     emissiveIntensity: 1.55,
     roughness: 0.2,
   });
-  wb.placeBoxOn(0.54, 0.28, 0.54, 0, 0, 0, base, { collidePlayer: true, tag: 'neon-totem', tier: 'shell' });
-  wb.placeBoxOn(0.32, 2.4, 0.22, 0, 0.28, 0, base, { castShadow: true, tier: 'shell' });
-  wb.placeBoxOn(0.05, 2.24, 0.05, -0.18, 0.36, 0.1, pinkNeon, { castShadow: false, tier: 'shell' });
-  wb.placeBoxOn(0.05, 2.24, 0.05, 0.18, 0.36, 0.1, cyanNeon, { castShadow: false, tier: 'shell' });
-  wb.placeBoxOn(0.42, 0.05, 0.05, 0, 2.6, 0.1, pinkNeon, { castShadow: false, tier: 'shell' });
+  wb.placeBoxOn(0.54, 0.28, 0.54, 0, 0, 0, base, { collidePlayer: true, tag: 'neon-totem', tier: 'detail' });
+  wb.placeBoxOn(0.32, 2.4, 0.22, 0, 0.28, 0, base, { castShadow: true, tier: 'detail' });
+  wb.placeBoxOn(0.05, 2.24, 0.05, -0.18, 0.36, 0.1, pinkNeon, { castShadow: false, tier: 'detail' });
+  wb.placeBoxOn(0.05, 2.24, 0.05, 0.18, 0.36, 0.1, cyanNeon, { castShadow: false, tier: 'detail' });
+  wb.placeBoxOn(0.42, 0.05, 0.05, 0, 2.6, 0.1, pinkNeon, { castShadow: false, tier: 'detail' });
 }
 
 function buildBoombox(wb: WorldBuilder): void {
@@ -359,7 +351,7 @@ function buildWoodenRamp(wb: WorldBuilder): void {
     wb.placeBoxOn(2.4, h, stepLen + 0.02, 0, 0, z, wood, {
       collidePlayer: true,
       tag: 'wooden-ramp',
-      tier: 'shell',
+      tier: 'detail',
     });
   }
 }
