@@ -40,6 +40,7 @@ export interface PoliceStationHandle {
   readonly evidenceInteriorGroup: THREE.Group;
   startJailSentence(durationSec?: number): void;
   releaseFromJail(): void;
+  setCellDoorClosed(closed: boolean, immediate?: boolean): void;
   isJailed(): boolean;
   getRemainingJailSec(): number;
   setHooks(hooks: PoliceStationHooks): void;
@@ -937,9 +938,11 @@ export function buildPoliceStation(ctx: PoliceStationBuildContext): PoliceStatio
           jailed = false;
           jailTimer = 0;
           setDoorLocked(false);
+          hooks?.onCellDoorToggled?.(false);
         }
       } else {
         setDoorLocked(!doorClosed);
+        hooks?.onCellDoorToggled?.(doorClosed);
       }
     },
   });
@@ -968,6 +971,12 @@ export function buildPoliceStation(ctx: PoliceStationBuildContext): PoliceStatio
       jailed = false;
       jailTimer = 0;
       setDoorLocked(false);
+    },
+    setCellDoorClosed(closed: boolean, immediate = false): void {
+      setDoorLocked(closed);
+      if (immediate) {
+        cellDoorGroup.position.z = closed ? doorClosedZ : doorOpenZ;
+      }
     },
     isJailed(): boolean {
       return jailed;

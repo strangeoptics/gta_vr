@@ -39,6 +39,7 @@ export interface SpaceStationCallbacks {
   onAirlockNotice: (message: string) => void;
   onAirlockHiss: () => void;
   onAirlockWarning: () => void;
+  onAirlockCycleTriggered?: (targetVacuum: boolean) => void;
 }
 
 export interface SpaceStationHandle {
@@ -52,6 +53,7 @@ export interface SpaceStationHandle {
   isPlayerInZeroG(playerPos: THREE.Vector3): boolean;
   getZoneName(x: number, y: number, z: number): string;
   onEntered(): void;
+  applyRemoteAirlockState(targetVacuum: boolean, immediate?: boolean, peerName?: string): void;
   queryColliders(minX: number, maxX: number, minZ: number, maxZ: number, out?: AABB[]): readonly AABB[];
   queryCameraMeshes(p0: THREE.Vector3, p1: THREE.Vector3, out?: THREE.Object3D[]): readonly THREE.Object3D[];
   update(elapsed: number, dt: number, playerPos: THREE.Vector3): void;
@@ -509,6 +511,7 @@ export function buildSpaceStationWorld(
   let airlockTimer = 0;
   let innerDoorOpen = 1.0; // Starts open so player can walk right into the airlock from Suit-Up Bay
   let outerDoorOpen = 0.0; // Starts sealed to vacuum
+  let hasSyncedAirlockState = false;
 
   const triggerAirlockCycle = (): void => {
     if (airlockState === 'depressurizing' || airlockState === 'pressurizing') {
@@ -525,13 +528,17 @@ export function buildSpaceStationWorld(
       }
       airlockState = 'depressurizing';
       airlockTimer = 0;
+      hasSyncedAirlockState = true;
       callbacks.onAirlockHiss();
       callbacks.onAirlockNotice('🔓 Innentür verriegelt — Dekompression gestartet (101 kPa → 0 kPa)...');
+      callbacks.onAirlockCycleTriggered?.(true);
     } else if (airlockState === 'vacuum') {
       airlockState = 'pressurizing';
       airlockTimer = 0;
+      hasSyncedAirlockState = true;
       callbacks.onAirlockHiss();
       callbacks.onAirlockNotice('🔒 Außenluke verriegelt — Druckausgleich gestartet (0 kPa → 101 kPa)...');
+      callbacks.onAirlockCycleTriggered?.(false);
     }
   };
 
@@ -657,10 +664,43 @@ export function buildSpaceStationWorld(
       return 'Raumstation — Lift-Ankunft (GEO)';
     },
     onEntered(): void {
-      airlockState = 'pressurized';
-      airlockTimer = 0;
-      innerDoorOpen = 1.0;
-      outerDoorOpen = 0.0;
+      if (!hasSyncedAirlockState) {
+        airlockState = 'pressurized';
+        airlockTimer = 0;
+        innerDoorOpen = 1.0;
+        outerDoorOpen = 0.0;
+      }
+    },
+    applyRemoteAirlockState(targetVacuum: boolean, immediate = false, peerName?: string): void {
+      hasSyncedAirlockState = true;
+      if (immediate) {
+        airlockState = targetVacuum ? 'vacuum' : 'pressurized';
+        airlockTimer = 0;
+        innerDoorOpen = targetVacuum ? 0.0 : 1.0;
+        outerDoorOpen = targetVacuum ? 1.0 : 0.0;
+        innerDoorMesh.position.y = floorY + 1.5 + innerDoorOpen * 3.05;
+        outerDoorMesh.position.y = floorY + 1.55 + outerDoorOpen * 3.15;
+        return;
+      }
+      if (targetVacuum && airlockState !== 'vacuum' && airlockState !== 'depressurizing') {
+        airlockState = 'depressurizing';
+        airlockTimer = 0;
+        if (root.visible) {
+          callbacks.onAirlockHiss();
+          if (peerName) {
+            callbacks.onAirlockNotice(`🔓 ${peerName} startet Dekompression (101 kPa → 0 kPa)...`);
+          }
+        }
+      } else if (!targetVacuum && airlockState !== 'pressurized' && airlockState !== 'pressurizing') {
+        airlockState = 'pressurizing';
+        airlockTimer = 0;
+        if (root.visible) {
+          callbacks.onAirlockHiss();
+          if (peerName) {
+            callbacks.onAirlockNotice(`🔒 ${peerName} startet Druckausgleich (0 kPa → 101 kPa)...`);
+          }
+        }
+      }
     },
     queryColliders(minX, maxX, minZ, maxZ, out) {
       const list = colliderGrid.query(minX, maxX, minZ, maxZ, out) as AABB[];

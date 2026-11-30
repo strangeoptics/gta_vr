@@ -126,6 +126,7 @@ function bootstrap(): () => void {
   let carRadioRef: CarRadioSystem | null = null;
   let worldVoicesRef: WorldVoiceSystem | null = null;
   let toastRef: ((msg: string) => void) | null = null;
+  let remotePlayersRef: RemotePlayerManager | null = null;
 
   const world = buildWorld(scene, renderer, {
     safeSpaceHooks: hookRouter.safeSpaceHooks,
@@ -158,6 +159,9 @@ function bootstrap(): () => void {
       onAirlockWarning: () => {
         audioRef?.playAirlockWarning();
         worldVoicesRef?.triggerSpaceAnnouncement('airlock_warn');
+      },
+      onAirlockCycleTriggered: (targetVacuum) => {
+        remotePlayersRef?.sendLocalEvent('space_airlock', { airlockVacuum: targetVacuum });
       },
     },
     backroomsHooks: {
@@ -495,6 +499,9 @@ function bootstrap(): () => void {
     audio,
     worldVoices,
     showToast,
+    onRideStarted: (direction) => {
+      remotePlayersRef?.sendLocalEvent('space_elevator', { rideDirection: direction });
+    },
   });
   spaceRideRef = spaceRide;
 
@@ -618,6 +625,15 @@ function bootstrap(): () => void {
       else if (kind === 'bite') vrHaptics.playFishingBite(strength);
       else if (kind === 'tension') vrHaptics.playFishingTension(strength);
       else if (kind === 'catch') vrHaptics.playFishingCatch((strength ?? 0.7) > 0.85);
+    },
+    onVillaFirePitToggled: (lit) => {
+      remotePlayersRef?.sendLocalEvent('villa_firepit', { enabled: lit });
+    },
+    onVillaSafeUnlocked: () => {
+      remotePlayersRef?.sendLocalEvent('villa_safe', { enabled: true });
+    },
+    onPoliceCellDoorToggled: (closed) => {
+      remotePlayersRef?.sendLocalEvent('pcpd_cell_door', { closed });
     },
   });
   gameplayEvents.bindWorldHooks(hookRouter);
@@ -831,6 +847,46 @@ function bootstrap(): () => void {
         atmo.stormIntensity
       );
     },
+    onWorldStateSync: (ws) => {
+      if (typeof ws.villaFireLit === 'boolean') {
+        world.setVillaFirePitLit?.(ws.villaFireLit, true);
+      }
+      if (typeof ws.villaSafeUnlocked === 'boolean') {
+        world.cliffVillaSafe?.setUnlocked(ws.villaSafeUnlocked);
+      }
+      if (typeof ws.spaceAirlockVacuum === 'boolean') {
+        world.applyRemoteSpaceAirlock?.(ws.spaceAirlockVacuum, true);
+      }
+      if (
+        typeof ws.bazookaStaffDoorOpen === 'boolean' ||
+        typeof ws.bazookaStaffDoorBroken === 'boolean'
+      ) {
+        world.bazookaStaffDoor?.setDoorState(
+          Boolean(ws.bazookaStaffDoorOpen),
+          Boolean(ws.bazookaStaffDoorBroken),
+          true
+        );
+      }
+      if (typeof ws.bazookaFreezerOpen === 'boolean') {
+        world.bazookaBackroom?.setFreezerDoorOpen(ws.bazookaFreezerOpen, true);
+      }
+      if (ws.bazookaVentRemoved) {
+        world.bazookaBackroom?.setVentCoverRemoved(true);
+      }
+      if (typeof ws.bazookaCabNorthOpen === 'boolean') {
+        world.bazookaBackroom?.setCabinetOpen('bazooka-cab-north', ws.bazookaCabNorthOpen, true);
+      }
+      if (typeof ws.bazookaCabSouthOpen === 'boolean') {
+        world.bazookaBackroom?.setCabinetOpen('bazooka-cab-south', ws.bazookaCabSouthOpen, true);
+      }
+      if (typeof ws.pcpdCellDoorClosed === 'boolean') {
+        world.policeStation?.setCellDoorClosed(ws.pcpdCellDoorClosed, true);
+      }
+      if (typeof ws.clubDjStyleIndex === 'number') {
+        lastSyncedClubStyleIdx = ws.clubDjStyleIndex;
+        world.nightclub?.setStyleIndex(ws.clubDjStyleIndex);
+      }
+    },
     onChatMessage: (msg) => {
       mpChat.appendMessage(msg.name, msg.text, false);
       audio.playUiClick();
@@ -928,8 +984,61 @@ function bootstrap(): () => void {
               : `⚡ Gemeinsamer Rücksprung mit ${peerName} nach Palm City '86!`
           );
         }
+      } else if (kind === 'villa_firepit' && typeof data?.enabled === 'boolean') {
+        world.setVillaFirePitLit?.(data.enabled);
+        const dx = player.position.x - 136.4;
+        const dz = player.position.z - 544.4;
+        if (world.getEra() === '1986' && dx * dx + dz * dz <= 45 * 45) {
+          audio.playFirePitToggle(data.enabled);
+        }
+      } else if (kind === 'villa_safe' && typeof data?.enabled === 'boolean') {
+        world.cliffVillaSafe?.setUnlocked(data.enabled);
+      } else if (kind === 'space_elevator' && data?.rideDirection) {
+        spaceRide.handleRemoteRideStarted(data.rideDirection, peerName);
+      } else if (kind === 'space_airlock' && typeof data?.airlockVacuum === 'boolean') {
+        world.applyRemoteSpaceAirlock?.(data.airlockVacuum, false, peerName);
+      } else if (kind === 'bazooka_staff_door') {
+        world.bazookaStaffDoor?.setDoorState(Boolean(data?.open), Boolean(data?.broken));
+      } else if (kind === 'bazooka_freezer_door' && typeof data?.open === 'boolean') {
+        world.bazookaBackroom?.setFreezerDoorOpen(data.open);
+      } else if (kind === 'bazooka_vent_cover' && data?.removed) {
+        world.bazookaBackroom?.setVentCoverRemoved(true);
+      } else if (
+        kind === 'bazooka_cabinet' &&
+        data?.cabinetId &&
+        typeof data.open === 'boolean'
+      ) {
+        world.bazookaBackroom?.setCabinetOpen(data.cabinetId, data.open);
+      } else if (kind === 'pcpd_cell_door' && typeof data?.closed === 'boolean') {
+        world.policeStation?.setCellDoorClosed(data.closed);
+      } else if (kind === 'piano_note' && data?.pianoNote) {
+        if (world.getEra() === '1986') {
+          world.georgianPiano?.playRemoteNote(
+            data.pianoNote,
+            data.pianoDurationSec ?? 1.45,
+            player.position
+          );
+        }
       }
     },
+  });
+  remotePlayersRef = remotePlayers;
+  world.bazookaStaffDoor?.setOnDoorChanged((open, broken) => {
+    remotePlayers.sendLocalEvent('bazooka_staff_door', { open, broken });
+  });
+  world.bazookaBackroom?.setSyncHooks({
+    onFreezerDoorToggled: (open) => {
+      remotePlayers.sendLocalEvent('bazooka_freezer_door', { open });
+    },
+    onVentCoverRemoved: () => {
+      remotePlayers.sendLocalEvent('bazooka_vent_cover', { removed: true });
+    },
+    onCabinetToggled: (cabinetId, open) => {
+      remotePlayers.sendLocalEvent('bazooka_cabinet', { cabinetId, open });
+    },
+  });
+  world.georgianPiano?.setOnNotePlayed((pianoNote, pianoDurationSec) => {
+    remotePlayers.sendLocalEvent('piano_note', { pianoNote, pianoDurationSec });
   });
   const localNetVehicleScratch: NetVehicleState = {
     id: '',
@@ -1949,6 +2058,8 @@ function bootstrap(): () => void {
         pendingFreshTentWake = false;
         tentWake.start(false, false);
       }
+
+      spaceRide.updateRemoteClimber(dt);
 
       if (spaceRide.isRiding()) {
         if (input.toggleCameraPressed) {

@@ -35,8 +35,18 @@ export interface BazookaBackroomDeps {
   kitchenWallMat: THREE.Material;
 }
 
+export interface BazookaBackroomSyncHooks {
+  onFreezerDoorToggled?: (open: boolean) => void;
+  onVentCoverRemoved?: () => void;
+  onCabinetToggled?: (id: 'bazooka-cab-north' | 'bazooka-cab-south', open: boolean) => void;
+}
+
 export interface BazookaBackroomHandle {
   readonly group: THREE.Group;
+  setFreezerDoorOpen(open: boolean, immediate?: boolean): void;
+  setVentCoverRemoved(removed: boolean): void;
+  setCabinetOpen(id: 'bazooka-cab-north' | 'bazooka-cab-south', open: boolean, immediate?: boolean): void;
+  setSyncHooks(hooks: BazookaBackroomSyncHooks): void;
   update(elapsed: number, dt: number, playerPos?: THREE.Vector3): void;
 }
 
@@ -298,6 +308,7 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
 
   let freezerDoorOpen = false;
   let freezerDoorAmount = 0;
+  let syncHooks: BazookaBackroomSyncHooks = {};
 
   deps.interactables?.push({
     id: 'bazooka-freezer-door-toggle',
@@ -307,6 +318,7 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
     radius: 2.35,
     onInteract: () => {
       freezerDoorOpen = !freezerDoorOpen;
+      syncHooks.onFreezerDoorToggled?.(freezerDoorOpen);
       deps.onNotice?.(
         freezerDoorOpen
           ? '❄️ Kühlraum-Tür geöffnet (-18°C).'
@@ -500,6 +512,35 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
     },
   };
 
+  const applyVentCoverRemoved = (fromRemote: boolean): void => {
+    if (ventCoverRemoved) return;
+    ventCoverRemoved = true;
+    ventRemoveInteractable.radius = 0; // Disable so escape interactable takes priority immediately
+    ventEscapeInteractable.radius = 2.45;
+    roofReturnInteractable.radius = 2.45;
+    if (deps.grabbables && !ventCoverProp) {
+      ventCoverProp = {
+        id: 'bazooka-vent-cover-prop',
+        label: 'Lüftungsgitter',
+        mesh: ventCoverGroup,
+        grabRadius: 0.52,
+        centerOffsetY: 0,
+        velocity: new THREE.Vector3(1.4, 0.55, 0.25),
+        angularVelocity: new THREE.Vector3(1.8, 0.6, -2.2),
+        bounciness: 0.28,
+        held: false,
+        sleeping: false,
+      };
+      deps.grabbables.push(ventCoverProp);
+    } else {
+      ventCoverGroup.position.set(wallInnerX + 1.5, floorY + 0.05, ventZ);
+      ventCoverGroup.rotation.z = Math.PI * 0.5;
+    }
+    if (!fromRemote) {
+      syncHooks.onVentCoverRemoved?.();
+    }
+  };
+
   const ventRemoveInteractable: WorldInteractable = {
     id: 'bazooka-vent-remove-cover',
     label: '[F] Lüftungs-Verblendung entfernen',
@@ -517,28 +558,7 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
         deps.onNotice?.('🪜 Zu hoch! Springe erst über den Schreibtisch auf den Schrank.');
         return;
       }
-      ventCoverRemoved = true;
-      ventRemoveInteractable.radius = 0; // Disable so escape interactable takes priority immediately
-      ventEscapeInteractable.radius = 2.45;
-      roofReturnInteractable.radius = 2.45;
-      if (deps.grabbables && !ventCoverProp) {
-        ventCoverProp = {
-          id: 'bazooka-vent-cover-prop',
-          label: 'Lüftungsgitter',
-          mesh: ventCoverGroup,
-          grabRadius: 0.52,
-          centerOffsetY: 0,
-          velocity: new THREE.Vector3(1.4, 0.55, 0.25),
-          angularVelocity: new THREE.Vector3(1.8, 0.6, -2.2),
-          bounciness: 0.28,
-          held: false,
-          sleeping: false,
-        };
-        deps.grabbables.push(ventCoverProp);
-      } else {
-        ventCoverGroup.position.set(wallInnerX + 1.5, floorY + 0.05, ventZ);
-        ventCoverGroup.rotation.z = Math.PI * 0.5;
-      }
+      applyVentCoverRemoved(false);
       deps.onNotice?.('🔧 Lüftungs-Verblendung entfernt! Drücke nochmal [F] zum Einsteigen aufs Dach.');
     },
   };
@@ -712,6 +732,34 @@ export function buildBazookaBackroom(deps: BazookaBackroomDeps): BazookaBackroom
 
   return {
     group: interiorGroup,
+    setFreezerDoorOpen(open: boolean, immediate = false): void {
+      freezerDoorOpen = open;
+      if (immediate) {
+        freezerDoorAmount = open ? 1 : 0;
+        freezerDoorPivot.rotation.y = -freezerDoorAmount * (Math.PI * 0.55);
+        if (freezerDoorAmount > 0.6) {
+          freezerDoorCollider.minY = -20;
+          freezerDoorCollider.maxY = -19;
+        } else {
+          freezerDoorCollider.minY = baseY;
+          freezerDoorCollider.maxY = baseY + fDoorH;
+        }
+      }
+    },
+    setVentCoverRemoved(removed: boolean): void {
+      if (removed) {
+        applyVentCoverRemoved(true);
+      }
+    },
+    setCabinetOpen(id, open, immediate = false): void {
+      backroomCabinets.setCabinetOpen(id, open, immediate);
+    },
+    setSyncHooks(hooks: BazookaBackroomSyncHooks): void {
+      syncHooks = hooks;
+      backroomCabinets.setOnCabinetToggled((id, open) => {
+        syncHooks.onCabinetToggled?.(id, open);
+      });
+    },
     update(elapsed: number, dt: number, playerPos?: THREE.Vector3): void {
       freezerDetail.update(elapsed, dt);
       backroomCabinets.update(dt);

@@ -32,6 +32,7 @@ export interface SpaceElevatorRideDeps {
   readonly audio: AudioEngine;
   readonly worldVoices?: WorldVoiceSystem;
   readonly showToast: (msg: string) => void;
+  readonly onRideStarted?: (direction: SpaceRideDirection) => void;
 }
 
 /**
@@ -46,6 +47,9 @@ export class SpaceElevatorRideController {
   private lastMilestone = -1;
   private localX = 0.25;
   private localZ = 0.0;
+  private remoteRideActive = false;
+  private remoteRideDirection: SpaceRideDirection = 'up';
+  private remoteRideElapsed = 0;
   private readonly lookDirScratch = new THREE.Vector3();
   private readonly ascentVista: SpaceAscentVistaHandle;
   private savedFogDensity: number | null = null;
@@ -58,16 +62,89 @@ export class SpaceElevatorRideController {
     return this.active;
   }
 
-  public startRide(direction: SpaceRideDirection): void {
+  /**
+   * Synchronizes a remote peer's Space Elevator launch:
+   * - If the local player is right at/inside the launch pad or arrival hub, they board & ride together!
+   * - Otherwise, spectators in Palm City '86 watch the panoramic glass capsule ascend/descend smoothly.
+   */
+  public handleRemoteRideStarted(direction: SpaceRideDirection, peerName: string): void {
+    if (this.active) return;
+    const { world, player, showToast } = this.deps;
+    const era = world.getEra();
+
+    if (direction === 'up' && era === '1986') {
+      const dx = player.position.x - SPACE_BASE_CLIMBER_X;
+      const dz = player.position.z - SPACE_BASE_CLIMBER_Z;
+      if (dx * dx + dz * dz <= 7.5 * 7.5) {
+        this.startRide('up', true);
+        showToast(`🚀 Gemeinsamer Start im Weltraum-Lift mit ${peerName}!`);
+        return;
+      }
+      this.remoteRideActive = true;
+      this.remoteRideDirection = 'up';
+      this.remoteRideElapsed = 0;
+      return;
+    }
+
+    if (direction === 'down') {
+      if (era === 'orbit') {
+        const dx = player.position.x - -4.6;
+        const dz = player.position.z - -3.2;
+        const inHub = Math.abs(player.position.x) <= 8.0 && Math.abs(player.position.z) <= 8.0;
+        if (dx * dx + dz * dz <= 7.5 * 7.5 || inHub) {
+          this.startRide('down', true);
+          showToast(`🌍 Gemeinsame Rückfahrt mit ${peerName} nach Palm City '86!`);
+          return;
+        }
+      } else if (era === '1986') {
+        this.remoteRideActive = true;
+        this.remoteRideDirection = 'down';
+        this.remoteRideElapsed = 0;
+      }
+    }
+  }
+
+  /** Animates the ground climber capsule for spectators when a remote peer rides the Space Elevator. */
+  public updateRemoteClimber(dt: number): void {
+    if (this.active || !this.remoteRideActive) return;
+    const { world } = this.deps;
+    this.remoteRideElapsed += Math.min(dt, 0.05);
+    const t = THREE.MathUtils.clamp(this.remoteRideElapsed / RIDE_DURATION_SEC, 0, 1);
+    const smooth = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    const heightOffset =
+      this.remoteRideDirection === 'up'
+        ? smooth * MAX_VISUAL_ASCENT_M
+        : (1 - smooth) * MAX_VISUAL_ASCENT_M;
+
+    if (world.spaceBaseClimber) {
+      world.spaceBaseClimber.position.y = SPACE_BASE_HALL_FLOOR_Y + 0.18 + heightOffset;
+    }
+
+    if (t >= 1.0) {
+      this.remoteRideActive = false;
+      if (world.spaceBaseClimber) {
+        world.spaceBaseClimber.position.y = SPACE_BASE_HALL_FLOOR_Y + 0.18;
+      }
+    }
+  }
+
+  public startRide(direction: SpaceRideDirection, fromRemote = false): void {
     if (this.active) return;
     const { world, player, vehicles, vessels, audio, showToast } = this.deps;
 
     this.active = true;
+    this.remoteRideActive = false;
     this.direction = direction;
     this.elapsed = 0;
     this.lastMilestone = -1;
-    this.localX = 0.25;
-    this.localZ = 0.0;
+    if (fromRemote) {
+      this.localX = -0.65;
+      this.localZ = 0.45;
+    } else {
+      this.localX = 0.25;
+      this.localZ = 0.0;
+      this.deps.onRideStarted?.(direction);
+    }
 
     // Activate curved Earth horizon, hinterland, cloud deck & hide flat 1986 ocean during ride
     this.ascentVista.setActive(true);

@@ -44,6 +44,7 @@ export interface CliffVillaPoolContext {
 
 export interface CliffVillaPoolHandle {
   setForceCompileVisible(force: boolean): void;
+  setFirePitLit(lit: boolean, immediate?: boolean): void;
   update(elapsed: number, dt: number, playerPos: THREE.Vector3): void;
 }
 
@@ -574,6 +575,19 @@ export function buildCliffVillaPoolDeck(ctx: CliffVillaPoolContext): CliffVillaP
     setForceCompileVisible(force: boolean): void {
       forceCompile = force;
       fireVfxGroup.visible = force || igniteBlend > 0.01;
+    },
+    setFirePitLit(lit: boolean, immediate = false): void {
+      if (fireLit === lit && !immediate) return;
+      fireLit = lit;
+      if (immediate) {
+        igniteBlend = lit ? 1 : 0;
+        flareWhoosh = 0;
+        if (!forceCompile) {
+          fireVfxGroup.visible = lit;
+        }
+      } else if (lit) {
+        flareWhoosh = 1.0;
+      }
     },
     update(elapsed: number, dt: number, playerPos: THREE.Vector3): void {
       const targetBlend = fireLit ? 1 : 0;

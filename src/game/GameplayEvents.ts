@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PoliceBannerState, World } from '../types';
+import { VILLA_SAFE_CASH_ID } from '../world/cliffcoast/CliffCoastLayout';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { WorldVoiceSystem } from '../audio/WorldVoiceSystem';
 import type { PlayerController } from '../player/PlayerController';
@@ -40,6 +41,9 @@ export interface GameplayEventsDeps {
     kind: 'cast' | 'bite' | 'tension' | 'catch',
     strength?: number
   ) => void;
+  readonly onVillaFirePitToggled?: (lit: boolean) => void;
+  readonly onVillaSafeUnlocked?: () => void;
+  readonly onPoliceCellDoorToggled?: (closed: boolean) => void;
 }
 
 /**
@@ -284,6 +288,7 @@ export class GameplayEvents {
                             },
                             onToggleVillaFirePit: (lit) => {
                               audio.playFirePitToggle(lit);
+                              this.deps.onVillaFirePitToggled?.(lit);
                               showToast(
                                 lit
                                   ? '🔥 Feuerstelle auf dem Sonnendeck angezündet!'
@@ -297,6 +302,9 @@ export class GameplayEvents {
         onCollectCash: (pickupId, amount, label) => {
           const toast = session.collectCash(pickupId, amount, label);
           if (!toast) return;
+          if (pickupId === VILLA_SAFE_CASH_ID) {
+            this.deps.onVillaSafeUnlocked?.();
+          }
           audio.playCashRegister();
           persistCurrentPlayer(false);
           showToast(toast);
@@ -393,6 +401,9 @@ export class GameplayEvents {
           );
           showToast(toast);
           return true;
+        },
+        onCellDoorToggled: (closed) => {
+          this.deps.onPoliceCellDoorToggled?.(closed);
         },
       },
       {

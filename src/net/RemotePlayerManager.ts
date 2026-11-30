@@ -22,6 +22,7 @@ import type {
   NetVehicleState,
   NetVesselState,
   NetVrPose,
+  NetWorldState,
 } from './MultiplayerTypes';
 
 const SEND_INTERVAL_SEC = 1 / 20; // 20 Hz (50 ms) sweet spot for ~80 ms snapshot interpolation
@@ -99,6 +100,7 @@ export interface RemotePlayerManagerHooks {
   onToast?: (message: string) => void;
   onTrafficSnapshot?: (cars: readonly NetTrafficCarTuple[]) => void;
   onAtmosphereSync?: (atmo: NetAtmosphereState) => void;
+  onWorldStateSync?: (worldState: NetWorldState) => void;
   onChatMessage?: (msg: NetChatMessage) => void;
   onPeerAction?: (peerName: string, kind: NetPlayerEventKind, data?: NetPlayerEventData) => void;
 }
@@ -239,7 +241,7 @@ export class RemotePlayerManager {
           this.clearAllPeers();
         }
       },
-      onWelcome: (_selfId, room, existingPeers, count, isHost) => {
+      onWelcome: (_selfId, room, existingPeers, count, isHost, worldState) => {
         this.room = room;
         this.isHost = isHost;
         this.serverRoomCount = Math.max(1, count);
@@ -248,6 +250,9 @@ export class RemotePlayerManager {
         this.clearAllPeers();
         for (let i = 0; i < existingPeers.length; i++) {
           this.upsertPeer(existingPeers[i], false);
+        }
+        if (worldState) {
+          this.hooks.onWorldStateSync?.(worldState);
         }
       },
       onHostChange: (isHost) => {

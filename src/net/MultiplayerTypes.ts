@@ -87,6 +87,20 @@ export type NetTrafficCarTuple = [string, number, number, number, number, number
 
 export type NetEmoteKind = 'wave' | 'dance' | 'cheer';
 
+export interface NetWorldState {
+  villaFireLit?: boolean;
+  villaSafeUnlocked?: boolean;
+  spaceAirlockVacuum?: boolean;
+  bazookaStaffDoorOpen?: boolean;
+  bazookaStaffDoorBroken?: boolean;
+  bazookaFreezerOpen?: boolean;
+  bazookaVentRemoved?: boolean;
+  bazookaCabNorthOpen?: boolean;
+  bazookaCabSouthOpen?: boolean;
+  pcpdCellDoorClosed?: boolean;
+  clubDjStyleIndex?: number;
+}
+
 export type NetPlayerEventKind =
   | 'attack'
   | 'fire_burp'
@@ -103,7 +117,17 @@ export type NetPlayerEventKind =
   | 'zombie_phase'
   | 'zombie_defense_start'
   | 'zombie_defense_stop'
-  | 'zombie_hit';
+  | 'zombie_hit'
+  | 'villa_firepit'
+  | 'villa_safe'
+  | 'space_elevator'
+  | 'space_airlock'
+  | 'bazooka_staff_door'
+  | 'bazooka_freezer_door'
+  | 'bazooka_vent_cover'
+  | 'bazooka_cabinet'
+  | 'pcpd_cell_door'
+  | 'piano_note';
 
 export interface NetPlayerEventData {
   weaponId?: WeaponId;
@@ -124,6 +148,16 @@ export interface NetPlayerEventData {
   defenseSiteId?: 'hedera' | 'bazooka' | 'parking';
   zombieIndex?: number;
   zombieDamage?: number;
+  enabled?: boolean;
+  open?: boolean;
+  broken?: boolean;
+  removed?: boolean;
+  closed?: boolean;
+  cabinetId?: 'bazooka-cab-north' | 'bazooka-cab-south';
+  rideDirection?: 'up' | 'down';
+  airlockVacuum?: boolean;
+  pianoNote?: string;
+  pianoDurationSec?: number;
 }
 
 export interface NetChatMessage {
@@ -140,6 +174,7 @@ export type ServerMessage =
       isHost?: boolean;
       count?: number;
       peers: NetPlayerState[];
+      worldState?: NetWorldState;
     }
   | {
       type: 'host';

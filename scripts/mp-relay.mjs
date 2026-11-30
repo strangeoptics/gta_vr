@@ -155,7 +155,7 @@ export function attachMultiplayerRelay(httpServer, path = '/ws-mp') {
 
     let room = rooms.get(roomId);
     if (!room) {
-      room = { hostId: null, peers: new Map() };
+      room = { hostId: null, peers: new Map(), worldState: {} };
       rooms.set(roomId, room);
     }
     if (room.peers.size >= MAX_PLAYERS_PER_ROOM) {
@@ -194,6 +194,7 @@ export function attachMultiplayerRelay(httpServer, path = '/ws-mp') {
       isHost,
       count: room.peers.size,
       peers: existingPeers,
+      worldState: room.worldState,
     });
     broadcastToRoom(roomId, clientId, { type: 'room_info', count: room.peers.size });
     console.log(
@@ -299,11 +300,39 @@ export function attachMultiplayerRelay(httpServer, path = '/ws-mp') {
             });
           }
         } else if (msg.type === 'event' && typeof msg.kind === 'string') {
+          const eventData = msg.data && typeof msg.data === 'object' ? msg.data : undefined;
+          // Persist shared world toggles in room state so late-joining peers receive them in welcome
+          if (eventData) {
+            if (msg.kind === 'villa_firepit' && typeof eventData.enabled === 'boolean') {
+              room.worldState.villaFireLit = eventData.enabled;
+            } else if (msg.kind === 'villa_safe' && typeof eventData.enabled === 'boolean') {
+              room.worldState.villaSafeUnlocked = eventData.enabled;
+            } else if (msg.kind === 'space_airlock' && typeof eventData.airlockVacuum === 'boolean') {
+              room.worldState.spaceAirlockVacuum = eventData.airlockVacuum;
+            } else if (msg.kind === 'bazooka_staff_door') {
+              if (typeof eventData.open === 'boolean') room.worldState.bazookaStaffDoorOpen = eventData.open;
+              if (typeof eventData.broken === 'boolean') room.worldState.bazookaStaffDoorBroken = eventData.broken;
+            } else if (msg.kind === 'bazooka_freezer_door' && typeof eventData.open === 'boolean') {
+              room.worldState.bazookaFreezerOpen = eventData.open;
+            } else if (msg.kind === 'bazooka_vent_cover' && typeof eventData.removed === 'boolean') {
+              room.worldState.bazookaVentRemoved = eventData.removed;
+            } else if (msg.kind === 'bazooka_cabinet' && typeof eventData.open === 'boolean') {
+              if (eventData.cabinetId === 'bazooka-cab-north') {
+                room.worldState.bazookaCabNorthOpen = eventData.open;
+              } else if (eventData.cabinetId === 'bazooka-cab-south') {
+                room.worldState.bazookaCabSouthOpen = eventData.open;
+              }
+            } else if (msg.kind === 'pcpd_cell_door' && typeof eventData.closed === 'boolean') {
+              room.worldState.pcpdCellDoorClosed = eventData.closed;
+            } else if (msg.kind === 'club_dj' && typeof eventData.djStyleIndex === 'number') {
+              room.worldState.clubDjStyleIndex = eventData.djStyleIndex;
+            }
+          }
           broadcastToRoom(roomId, clientId, {
             type: 'event',
             id: clientId,
             kind: msg.kind,
-            data: msg.data && typeof msg.data === 'object' ? msg.data : undefined,
+            data: eventData,
           });
         }
       }

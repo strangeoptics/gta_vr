@@ -50,6 +50,8 @@ export interface GeorgianPianoVrStatus {
 
 export interface GeorgianPianoHandle {
   setVrActive(active: boolean): void;
+  setOnNotePlayed(cb: (note: string, durationSec: number) => void): void;
+  playRemoteNote(note: string, durationSec: number, listenerPos: THREE.Vector3): void;
   updateVr(
     leftHandPos: THREE.Vector3,
     rightHandPos: THREE.Vector3,
@@ -386,10 +388,35 @@ export class GeorgianPianoController implements GeorgianPianoHandle {
   private leftTouchedNote: string | null = null;
   private rightTouchedNote: string | null = null;
   private vrActive = false;
+  private onNotePlayed: ((note: string, durationSec: number) => void) | null = null;
   private readonly vrStatusOut: GeorgianPianoVrStatus = {
     nearPiano: false,
     pointingAtPiano: false,
   };
+
+  public setOnNotePlayed(cb: (note: string, durationSec: number) => void): void {
+    this.onNotePlayed = cb;
+  }
+
+  public playRemoteNote(note: string, durationSec: number, listenerPos: THREE.Vector3): void {
+    const key = this.noteToKey.get(note);
+    if (!key) return;
+    const dx = listenerPos.x - this.pianoOriginX;
+    const dz = listenerPos.z - this.pianoOriginZ;
+    const distSq = dx * dx + dz * dz;
+    if (distSq <= 32 * 32) {
+      this.playNote(key, durationSec, true);
+    } else {
+      // Even from further away, depress the 3D key without starting WebAudio
+      const key3D = this.noteToKey3D.get(key.note);
+      if (key3D) {
+        key3D.pressAmount = 1.0;
+        key3D.mesh.position.y = key3D.baseY - 0.018;
+        key3D.mesh.rotation.z = -0.07;
+        key3D.mat.emissiveIntensity = 0.85;
+      }
+    }
+  }
 
   public setVrActive(active: boolean): void {
     this.vrActive = active;
@@ -775,7 +802,10 @@ export class GeorgianPianoController implements GeorgianPianoHandle {
     }
   }
 
-  private playNote(key: PianoKeyDef, durationSec = 1.45): void {
+  private playNote(key: PianoKeyDef, durationSec = 1.45, fromRemote = false): void {
+    if (!fromRemote) {
+      this.onNotePlayed?.(key.note, durationSec);
+    }
     this.ensureAudio();
     const ctx = this.audioCtx;
     const master = this.masterGain;

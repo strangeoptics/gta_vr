@@ -22,6 +22,7 @@ import type {
   BazookaCookingService,
   BazookaOrderHudSnapshot,
 } from './world/bazooka/BazookaCookingService';
+import type { BazookaBackroomHandle } from './world/bazooka/BazookaBackroom';
 import type {
   AtmosphereSnapshot,
   TimeOfDayPreset,
@@ -64,6 +65,7 @@ export interface PoliceStationHooks {
   onJailReleased: () => void;
   onStealEvidenceCash: () => boolean;
   onStealEvidenceAmmo: () => boolean;
+  onCellDoorToggled?: (closed: boolean) => void;
 }
 
 export interface ArcadeHooks {
@@ -293,6 +295,7 @@ export interface SpaceElevatorHooks {
   onAirlockNotice: (message: string) => void;
   onAirlockHiss: () => void;
   onAirlockWarning: () => void;
+  onAirlockCycleTriggered?: (targetVacuum: boolean) => void;
 }
 
 export type TimeEra = '1986' | 'cretaceous' | 'backrooms' | 'orbit';
@@ -360,6 +363,8 @@ export interface BazookaStaffDoorHandle {
   readonly doorY: number;
   readonly doorZ: number;
   isClosed(): boolean;
+  setDoorState(open: boolean, broken: boolean, immediate?: boolean): void;
+  setOnDoorChanged(cb: (open: boolean, broken: boolean) => void): void;
   countBracingProps(grabbables: readonly GrabbableProp[]): number;
   applyZombieDoorPush(
     pushingZombieCount: number,
@@ -389,11 +394,14 @@ export interface World {
   readonly fishing?: PalmPierFishingHandle | null;
   readonly bazookaCooking: BazookaCookingService | null;
   readonly bazookaStaffDoor?: BazookaStaffDoorHandle | null;
+  readonly bazookaBackroom?: BazookaBackroomHandle | null;
   readonly hederaElevatorButtons?: readonly PhysicalElevatorButton[];
   readonly cliffVillaSafe?: CliffVillaSafeHandle | null;
   readonly petShopInteractive?: PetShopInteractiveHandle | null;
   readonly supermarketCheckout?: SupermarketCheckoutHandle | null;
   readonly spaceBaseClimber?: THREE.Group | null;
+  setVillaFirePitLit?(lit: boolean, immediate?: boolean): void;
+  applyRemoteSpaceAirlock?(targetVacuum: boolean, immediate?: boolean, peerName?: string): void;
   readonly cashPickups: CashPickupsHandle;
   readonly bounds: WorldBounds;
   readonly vehicleBounds: WorldBounds;

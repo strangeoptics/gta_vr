@@ -23,10 +23,13 @@ export interface BazookaBackroomCabinetsDeps {
 }
 
 export interface BazookaBackroomCabinetsHandle {
+  setCabinetOpen(id: string, open: boolean, immediate?: boolean): void;
+  setOnCabinetToggled(cb: (id: 'bazooka-cab-north' | 'bazooka-cab-south', open: boolean) => void): void;
   update(dt: number): void;
 }
 
 interface OpenableCabinetRuntime {
+  id: 'bazooka-cab-north' | 'bazooka-cab-south';
   leftPivot: THREE.Group;
   rightPivot: THREE.Group;
   open: boolean;
@@ -128,9 +131,10 @@ export function buildBazookaBackroomCabinets(
   });
 
   const cabinets: OpenableCabinetRuntime[] = [];
+  let onCabinetToggled: ((id: 'bazooka-cab-north' | 'bazooka-cab-south', open: boolean) => void) | null = null;
 
   const buildCabinet = (opts: {
-    id: string;
+    id: 'bazooka-cab-north' | 'bazooka-cab-south';
     name: string;
     cx: number;
     cz: number;
@@ -240,6 +244,7 @@ export function buildBazookaBackroomCabinets(
     interiorGroup.add(rightPivot);
 
     const runtime: OpenableCabinetRuntime = {
+      id,
       leftPivot,
       rightPivot,
       open: false,
@@ -257,6 +262,7 @@ export function buildBazookaBackroomCabinets(
       radius: 1.75,
       onInteract: () => {
         runtime.open = !runtime.open;
+        onCabinetToggled?.(id, runtime.open);
         onNotice?.(runtime.open ? `🗄️ ${name} geöffnet.` : `🗄️ ${name} geschlossen.`);
       },
     });
@@ -318,6 +324,23 @@ export function buildBazookaBackroomCabinets(
   });
 
   return {
+    setCabinetOpen(id: string, open: boolean, immediate = false): void {
+      for (let i = 0; i < cabinets.length; i++) {
+        const cab = cabinets[i];
+        if (cab.id !== id) continue;
+        cab.open = open;
+        if (immediate) {
+          cab.openAmount = open ? 1 : 0;
+          const angle = cab.openAmount * 1.82;
+          cab.leftPivot.rotation.y = angle;
+          cab.rightPivot.rotation.y = -angle;
+        }
+        break;
+      }
+    },
+    setOnCabinetToggled(cb): void {
+      onCabinetToggled = cb;
+    },
     update(dt: number): void {
       const step = Math.min(1, dt * 6.0);
       for (let i = 0; i < cabinets.length; i++) {

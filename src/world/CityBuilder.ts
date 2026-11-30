@@ -2221,6 +2221,8 @@ export function buildWorld(
     onAirlockNotice: (msg) => config.spaceElevatorHooks?.onAirlockNotice(msg),
     onAirlockHiss: () => config.spaceElevatorHooks?.onAirlockHiss(),
     onAirlockWarning: () => config.spaceElevatorHooks?.onAirlockWarning(),
+    onAirlockCycleTriggered: (targetVacuum) =>
+      config.spaceElevatorHooks?.onAirlockCycleTriggered?.(targetVacuum),
   });
 
   const backroomsCameraZone: CameraZoneVolume = {
@@ -2300,11 +2302,14 @@ export function buildWorld(
     fishing: palmPierFishing,
     bazookaCooking,
     bazookaStaffDoor: storefrontBlock?.bazookaStaffDoor ?? null,
+    bazookaBackroom: storefrontBlock?.bazookaBackroom ?? null,
     hederaElevatorButtons: hederaHotel?.elevatorButtons ?? [],
     cliffVillaSafe: cliffCoast.wallSafe,
     petShopInteractive: storefrontBlock?.petShopInteractive ?? null,
     supermarketCheckout: storefrontBlock?.supermarketCheckout ?? null,
     spaceBaseClimber: spaceBase.climberCabin,
+    setVillaFirePitLit: cliffCoast.setFirePitLit,
+    applyRemoteSpaceAirlock: spaceStationWorld.applyRemoteAirlockState,
     cashPickups,
     get bounds(): WorldBounds {
       if (currentEra === 'orbit') return spaceStationWorld.bounds;

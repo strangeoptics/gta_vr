@@ -101,6 +101,7 @@ export class WorldHookRouter {
     onJailReleased: () => this.policeStationImpl?.onJailReleased(),
     onStealEvidenceCash: () => this.policeStationImpl?.onStealEvidenceCash() ?? false,
     onStealEvidenceAmmo: () => this.policeStationImpl?.onStealEvidenceAmmo() ?? false,
+    onCellDoorToggled: (closed) => this.policeStationImpl?.onCellDoorToggled?.(closed),
   };
 
   public readonly nightclubHooks: NightclubHooks = {

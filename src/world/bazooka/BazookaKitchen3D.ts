@@ -512,6 +512,7 @@ export function buildBazookaKitchen3D(deps: BazookaKitchenDeps): BazookaKitchenH
   };
 
   let playerInsideKitchen = false;
+  let onDoorChanged: ((open: boolean, broken: boolean) => void) | null = null;
 
   // 5. Register all Kitchen & Door Interactables
   if (interactables) {
@@ -545,10 +546,12 @@ export function buildBazookaKitchen3D(deps: BazookaKitchenDeps): BazookaKitchenH
           if (service.getState() === 'JobAccepted') {
             doorManualOpen = true;
             triggerAndSync(service.interactStaffDoor(playerInsideKitchen));
+            onDoorChanged?.(true, doorBrokenOpen);
             return;
           }
           if (doorBrokenOpen) {
             doorManualOpen = !doorManualOpen;
+            onDoorChanged?.(doorManualOpen, true);
             onAction({
               ok: true,
               sound: 'ui',
@@ -560,11 +563,13 @@ export function buildBazookaKitchen3D(deps: BazookaKitchenDeps): BazookaKitchenH
           }
           if (service.isJobActive() || service.isDoorOpen()) {
             triggerAndSync(service.interactStaffDoor(playerInsideKitchen));
+            onDoorChanged?.(service.isDoorOpen(), doorBrokenOpen);
             return;
           }
           if (playerInsideKitchen) {
             doorBrokenOpen = true;
             doorManualOpen = true;
+            onDoorChanged?.(true, true);
             onAction({
               ok: true,
               sound: 'ui',
@@ -577,6 +582,7 @@ export function buildBazookaKitchen3D(deps: BazookaKitchenDeps): BazookaKitchenH
           if (breakInHits >= 3) {
             doorBrokenOpen = true;
             doorManualOpen = true;
+            onDoorChanged?.(true, true);
             onAction({
               ok: true,
               sound: 'place',
@@ -692,6 +698,24 @@ export function buildBazookaKitchen3D(deps: BazookaKitchenDeps): BazookaKitchenH
     doorY: baseY,
     doorZ: z0,
     isClosed: () => doorOpenAmount < 0.55,
+    setDoorState: (open: boolean, broken: boolean, immediate = false) => {
+      doorBrokenOpen = broken || open;
+      doorManualOpen = open;
+      if (immediate) {
+        doorOpenAmount = open ? 1 : 0;
+        doorPivot.rotation.y = -doorOpenAmount * (Math.PI * 0.56);
+        if (doorOpenAmount > 0.6) {
+          doorCollider.minY = -20;
+          doorCollider.maxY = -19;
+        } else {
+          doorCollider.minY = baseY;
+          doorCollider.maxY = baseY + doorH;
+        }
+      }
+    },
+    setOnDoorChanged: (cb) => {
+      onDoorChanged = cb;
+    },
     countBracingProps: (grabbables) => {
       let count = 0;
       for (let i = 0; i < grabbables.length; i++) {
@@ -732,6 +756,7 @@ export function buildBazookaKitchen3D(deps: BazookaKitchenDeps): BazookaKitchenH
         zombiePushProgress = 0;
         doorBrokenOpen = true;
         doorManualOpen = true;
+        onDoorChanged?.(true, true);
         // Shove all bracing props inward (+Z) as the door bursts open!
         for (let i = 0; i < grabbables.length; i++) {
           const prop = grabbables[i];

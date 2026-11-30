@@ -81,6 +81,7 @@ export interface StorefrontBlockOptions {
 
 export interface StorefrontBlockHandle {
   readonly bazookaBackroomGroup: THREE.Group | null;
+  readonly bazookaBackroom: BazookaBackroomHandle | null;
   readonly bazookaStaffDoor: BazookaStaffDoorHandle | null;
   readonly petShopInteriorGroup: THREE.Group | null;
   readonly petShopInteractive: PetShopInteractiveHandle | null;
@@ -1091,6 +1092,7 @@ export function buildStorefrontBlock(
 
   return {
     bazookaBackroomGroup: bazookaBackroom?.group ?? null,
+    bazookaBackroom,
     bazookaStaffDoor: bazookaKitchen?.staffDoor ?? null,
     petShopInteriorGroup: nyPetShop?.interiorGroup ?? null,
     petShopInteractive: nyPetShop?.interactive ?? null,

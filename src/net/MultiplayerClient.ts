@@ -6,6 +6,7 @@ import type {
   NetPlayerEventKind,
   NetPlayerState,
   NetTrafficCarTuple,
+  NetWorldState,
   ServerMessage,
 } from './MultiplayerTypes';
 
@@ -16,7 +17,8 @@ export interface MultiplayerClientHooks {
     room: string,
     peers: readonly NetPlayerState[],
     count: number,
-    isHost: boolean
+    isHost: boolean,
+    worldState?: NetWorldState
   ) => void;
   onHostChange?: (isHost: boolean) => void;
   onRoomCount?: (count: number) => void;
@@ -287,7 +289,7 @@ export class MultiplayerClient {
       console.info(
         `[MP] Verbunden (ID: ${msg.id}, Raum: "${msg.room}", ${isHost ? 'HOST' : 'Gast'}, Spieler: ${count})`
       );
-      this.hooks.onWelcome?.(msg.id, msg.room, peers, count, isHost);
+      this.hooks.onWelcome?.(msg.id, msg.room, peers, count, isHost, msg.worldState);
     } else if (msg.type === 'host') {
       this.hooks.onHostChange?.(Boolean(msg.isHost));
     } else if (msg.type === 'room_info' && typeof msg.count === 'number') {

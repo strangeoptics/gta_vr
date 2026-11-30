@@ -36,6 +36,7 @@ export interface CliffCoastDistrictHandle {
   readonly villaSafeSpace: SafeSpaceHandle;
   readonly wallSafe: CliffVillaSafeHandle;
   readonly vessels: readonly DrivableVesselSpec[];
+  setFirePitLit(lit: boolean, immediate?: boolean): void;
   shouldShowVillaGround(playerPos: THREE.Vector3): boolean;
   shouldShowVillaUpper(playerPos: THREE.Vector3): boolean;
   setForceAllVisible(force: boolean): void;
@@ -149,6 +150,7 @@ export function buildCliffCoastDistrict(
     villaSafeSpace,
     wallSafe: interior.wallSafe,
     vessels: [villaYacht.vessel],
+    setFirePitLit: poolDeck.setFirePitLit,
     shouldShowVillaGround: (p) => interior.shouldShowGround(p),
     shouldShowVillaUpper: (p) => interior.shouldShowUpper(p),
     setForceAllVisible(force: boolean): void {
