@@ -37,6 +37,8 @@ export interface EditableObjectRecord {
   readonly builderName: string;
   readonly anchor: THREE.Vector3;
   readonly group: THREE.Group;
+  readonly isPlacedProp?: boolean;
+  readonly propType?: string;
 }
 
 export interface EditorSavePayload {
@@ -183,6 +185,28 @@ export function getPlacedProps(): readonly PlacedPropEntry[] {
   return placedPropsState;
 }
 
+export function getPlacedPropById(id: string): PlacedPropEntry | undefined {
+  return placedPropsState.find((p) => p.id === id);
+}
+
+export function upsertPlacedProp(entry: PlacedPropEntry): void {
+  const clean = sanitizePlacedProp(entry);
+  if (!clean) return;
+  const idx = placedPropsState.findIndex((p) => p.id === clean.id);
+  if (idx >= 0) {
+    placedPropsState[idx] = clean;
+  } else {
+    placedPropsState.push(clean);
+  }
+}
+
+export function removePlacedProp(id: string): boolean {
+  const idx = placedPropsState.findIndex((p) => p.id === id);
+  if (idx < 0) return false;
+  placedPropsState.splice(idx, 1);
+  return true;
+}
+
 export function setPlacedProps(entries: readonly PlacedPropEntry[]): void {
   const sanitized: PlacedPropEntry[] = [];
   for (const item of entries) {
@@ -193,8 +217,21 @@ export function setPlacedProps(entries: readonly PlacedPropEntry[]): void {
 }
 
 export function registerEditableObject(record: EditableObjectRecord): void {
-  editableObjects.push(record);
+  const existingIdx = editableObjects.findIndex((r) => r.id === record.id);
+  if (existingIdx >= 0) {
+    editableObjects[existingIdx] = record;
+  } else {
+    editableObjects.push(record);
+  }
   editableObjectsById.set(record.id, record);
+}
+
+export function unregisterEditableObject(id: string): void {
+  const idx = editableObjects.findIndex((r) => r.id === id);
+  if (idx >= 0) {
+    editableObjects.splice(idx, 1);
+  }
+  editableObjectsById.delete(id);
 }
 
 export function getEditableObjects(): readonly EditableObjectRecord[] {

@@ -8,6 +8,8 @@ import {
   isEditorBuildMode,
   registerEditableObject,
   transformAabbByMatrix,
+  type EditableObjectRecord,
+  type PlacedPropEntry,
 } from '../editor/EditorData';
 
 export type LodTier = 'shell' | 'detail';
@@ -389,6 +391,10 @@ export class WorldBuilder {
    *   so raycasting and `TransformControls` can select and move it directly.
    */
   public editable(key: string, opts: EditableScopeOptions, buildFn: () => void): void {
+    if (this.activeEditableScope !== null) {
+      buildFn();
+      return;
+    }
     const count = this.editableKeyCounts.get(key) ?? 0;
     this.editableKeyCounts.set(key, count + 1);
     const id = opts.explicitId ?? `${this.group.name}:${key}#${count}`;
@@ -460,6 +466,85 @@ export class WorldBuilder {
       anchor: new THREE.Vector3(opts.anchorX, opts.anchorY, opts.anchorZ),
       group: editorGroup,
     });
+  }
+
+  /**
+   * Builds a catalog prop placed via the Desktop Editor (`placed-props.json`).
+   * - Normal game / VR mode: transforms all geometry & colliders to the entry's world pose
+   *   and merges them into the static batches on `flush()`.
+   * - Desktop Editor mode: creates an individual `THREE.Group` so it can be selected, moved,
+   *   duplicated, or deleted live.
+   */
+  public placeCatalogEntry(
+    entry: PlacedPropEntry,
+    label: string,
+    buildFn: () => void
+  ): EditableObjectRecord | null {
+    const prevScope = this.activeEditableScope;
+    const scale = entry.scale ?? 1;
+
+    if (!isEditorBuildMode()) {
+      const mat = new THREE.Matrix4();
+      this.tmpPos.set(entry.x, entry.y, entry.z);
+      this.tmpEuler.set(entry.rotX ?? 0, entry.rotY ?? 0, entry.rotZ ?? 0);
+      this.tmpQuat.setFromEuler(this.tmpEuler);
+      this.tmpScale.set(scale, scale, scale);
+      mat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+      this.tmpScale.set(1, 1, 1);
+
+      this.activeEditableScope = {
+        id: entry.id,
+        label,
+        anchorX: 0,
+        anchorY: 0,
+        anchorZ: 0,
+        matrix: mat,
+        editorGroup: null,
+      };
+      try {
+        buildFn();
+      } finally {
+        this.activeEditableScope = prevScope;
+      }
+      return null;
+    }
+
+    const editorGroup = new THREE.Group();
+    editorGroup.name = `placed:${entry.id}`;
+    editorGroup.userData.editorId = entry.id;
+    editorGroup.userData.editorLabel = label;
+    editorGroup.userData.isPlacedProp = true;
+    editorGroup.position.set(entry.x, entry.y, entry.z);
+    editorGroup.rotation.set(entry.rotX ?? 0, entry.rotY ?? 0, entry.rotZ ?? 0);
+    editorGroup.scale.set(scale, scale, scale);
+    this.group.add(editorGroup);
+
+    this.activeEditableScope = {
+      id: entry.id,
+      label,
+      anchorX: 0,
+      anchorY: 0,
+      anchorZ: 0,
+      matrix: null,
+      editorGroup,
+    };
+    try {
+      buildFn();
+    } finally {
+      this.activeEditableScope = prevScope;
+    }
+
+    const record: EditableObjectRecord = {
+      id: entry.id,
+      label,
+      builderName: 'Prop-Katalog',
+      anchor: new THREE.Vector3(0, 0, 0),
+      group: editorGroup,
+      isPlacedProp: true,
+      propType: entry.type,
+    };
+    registerEditableObject(record);
+    return record;
   }
 
   /**

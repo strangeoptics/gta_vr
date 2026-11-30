@@ -81,6 +81,7 @@ import { buildRuinedHotel } from './ruinedhotel/RuinedHotel';
 import { buildJobBoard } from './JobBoard';
 import { BazookaCookingService } from './bazooka/BazookaCookingService';
 import { buildBoardwalkLife } from './BoardwalkLife';
+import { buildPlacedProps } from './editor/PropRegistry';
 import { buildCoastalWildlife } from './wildlife/CoastalWildlife';
 import { buildUrbanWildlife } from './wildlife/UrbanWildlife';
 import {
@@ -1816,6 +1817,13 @@ export function buildWorld(
     shopHooks: config.shopHooks,
   });
   subsystems.push({ update: (elapsed, _dt, playerPos) => boardwalkLife.update(elapsed, playerPos) });
+
+  buildPlacedProps({
+    scene,
+    colliders,
+    solidVehicleColliders,
+    worldMeshes,
+  });
 
   const surfRental = buildSurfRental({
     scene,

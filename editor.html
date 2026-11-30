@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PALM CITY '86 — Welt-Editor</title>
+  </head>
+  <body>
+    <div id="editor-app">
+      <!-- Top Toolbar -->
+      <header id="editor-toolbar">
+        <div class="tb-group tb-brand">
+          <span class="brand-badge">86</span>
+          <span class="brand-title">Welt-Editor</span>
+        </div>
+
+        <div class="tb-sep"></div>
+
+        <div class="tb-group" role="group" aria-label="Transformationsmodus">
+          <button id="btn-mode-translate" class="tb-btn active" title="Verschieben (W)">Verschieben <kbd>W</kbd></button>
+          <button id="btn-mode-rotate" class="tb-btn" title="Drehen (E)">Drehen <kbd>E</kbd></button>
+          <button id="btn-mode-scale" class="tb-btn" title="Skalieren (R)">Skalieren <kbd>R</kbd></button>
+        </div>
+
+        <div class="tb-sep"></div>
+
+        <div class="tb-group">
+          <button id="btn-space-toggle" class="tb-btn" title="Koordinatensystem umschalten (X)">Raum: Welt <kbd>X</kbd></button>
+          <button id="btn-snap-toggle" class="tb-btn" title="Raster-Snap ein/aus (G)">Raster: Aus <kbd>G</kbd></button>
+          <button id="btn-ground-snap" class="tb-btn" title="Ausgewähltes Objekt auf Boden absetzen (B)" disabled>Auf Boden <kbd>B</kbd></button>
+        </div>
+
+        <div class="tb-sep"></div>
+
+        <div class="tb-group">
+          <button id="btn-undo" class="tb-btn" title="Rückgängig (Strg+Z)" disabled>↶</button>
+          <button id="btn-redo" class="tb-btn" title="Wiederholen (Strg+Y)" disabled>↷</button>
+        </div>
+
+        <div class="tb-sep"></div>
+
+        <div class="tb-group">
+          <select id="select-teleport" class="tb-select" title="Schnell-Teleport">
+            <option value="">Teleport wählen…</option>
+            <option value="ocean-drive">Ocean Drive / Promenade</option>
+            <option value="bazooka">Bazooka Burgers</option>
+            <option value="hedera">Hotel Hedera</option>
+            <option value="georgian">Georgian Hotel</option>
+            <option value="police">Polizeirevier</option>
+            <option value="harbor">Palm Harbor</option>
+            <option value="skid-row">Skid Row</option>
+            <option value="club">Club Eclipse</option>
+            <option value="cliff-villa">Cliffside Villa</option>
+          </select>
+
+          <select id="select-time" class="tb-select" title="Tageszeit">
+            <option value="golden_hour">Golden Hour</option>
+            <option value="midday">Mittag</option>
+            <option value="dusk">Dämmerung</option>
+            <option value="night">Nacht</option>
+          </select>
+        </div>
+
+        <div class="tb-spacer"></div>
+
+        <div class="tb-group">
+          <span id="dirty-indicator" class="dirty-pill hidden">Ungespeichert</span>
+          <button id="btn-save" class="tb-btn tb-btn-primary" title="Änderungen dauerhaft speichern (Strg+S)">
+            Speichern <kbd>Strg+S</kbd>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main 3-column workspace -->
+      <div id="editor-main">
+        <!-- Left Panel: World Objects & Prop Catalog -->
+        <aside id="editor-left" class="panel">
+          <div class="panel-tabs">
+            <button id="tab-world-objects" class="panel-tab active" data-tab="objects">
+              Welt-Objekte <span id="obj-count-badge" class="count-badge">0</span>
+            </button>
+            <button id="tab-prop-catalog" class="panel-tab" data-tab="catalog">
+              Prop-Katalog <span id="catalog-count-badge" class="count-badge">0</span>
+            </button>
+          </div>
+
+          <div id="pane-objects" class="panel-pane">
+            <div class="panel-controls">
+              <input
+                id="input-search"
+                type="text"
+                class="text-input"
+                placeholder="Suchen (Name, ID, Bezirk)…"
+                autocomplete="off"
+              />
+              <div class="filter-row">
+                <button id="filter-all" class="filter-btn active" data-filter="all">Alle</button>
+                <button id="filter-modified" class="filter-btn" data-filter="modified">Geändert</button>
+                <button id="filter-deleted" class="filter-btn" data-filter="deleted">Ausgeblendet</button>
+              </div>
+            </div>
+            <div id="object-list" class="object-list"></div>
+          </div>
+
+          <div id="pane-catalog" class="panel-pane hidden">
+            <div class="panel-controls">
+              <input
+                id="input-catalog-search"
+                type="text"
+                class="text-input"
+                placeholder="Prop im Katalog suchen…"
+                autocomplete="off"
+              />
+              <div class="filter-row">
+                <button class="cat-btn active" data-cat="all">Alle</button>
+                <button class="cat-btn" data-cat="moebel">Möbel</button>
+                <button class="cat-btn" data-cat="strasse">Straße</button>
+                <button class="cat-btn" data-cat="natur">Natur</button>
+                <button class="cat-btn" data-cat="deko">Deko</button>
+              </div>
+            </div>
+            <div id="catalog-list" class="object-list"></div>
+          </div>
+        </aside>
+
+        <!-- Center 3D Viewport -->
+        <main id="editor-viewport">
+          <canvas id="editor-canvas"></canvas>
+          <div id="loading-overlay">
+            <div class="loading-box">
+              <div class="loading-title">PALM CITY '86</div>
+              <div class="loading-sub">Welt wird im Editor-Modus aufgebaut…</div>
+            </div>
+          </div>
+          <div id="editor-toast" class="toast hidden"></div>
+          <div id="viewport-statusbar">
+            <span id="status-coords">X: 0.0 · Y: 0.0 · Z: 0.0</span>
+            <span id="status-zone">Zone: —</span>
+            <span id="status-speed">Tempo: 24 m/s</span>
+            <span class="status-hint">Rechtsklick + WASD/QE: Fliegen · Shift: Schnell · Linksklick: Wählen · F: Fokus</span>
+          </div>
+        </main>
+
+        <!-- Right Panel: Inspector -->
+        <aside id="editor-right" class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Inspektor</span>
+          </div>
+
+          <div id="inspector-empty" class="inspector-empty">
+            <p>Kein Objekt ausgewählt.</p>
+            <p class="muted">Klicke ein Objekt in der 3D-Ansicht oder links in der Liste an.</p>
+          </div>
+
+          <div id="inspector-body" class="inspector-body hidden">
+            <div class="insp-section">
+              <div id="insp-label" class="insp-title">—</div>
+              <div id="insp-id" class="insp-id">—</div>
+              <div id="insp-builder" class="insp-meta">—</div>
+            </div>
+
+            <div class="insp-section">
+              <div class="insp-section-label">Position (Welt, m)</div>
+              <div class="vec3-row">
+                <label class="axis-x">X<input id="insp-pos-x" type="number" step="0.05" /></label>
+                <label class="axis-y">Y<input id="insp-pos-y" type="number" step="0.05" /></label>
+                <label class="axis-z">Z<input id="insp-pos-z" type="number" step="0.05" /></label>
+              </div>
+              <div id="insp-delta" class="insp-meta">Versatz: Δ0.00 / Δ0.00 / Δ0.00</div>
+            </div>
+
+            <div class="insp-section">
+              <div class="insp-section-label">Rotation (Grad)</div>
+              <div class="vec3-row">
+                <label class="axis-x">X<input id="insp-rot-x" type="number" step="1" /></label>
+                <label class="axis-y">Y<input id="insp-rot-y" type="number" step="1" /></label>
+                <label class="axis-z">Z<input id="insp-rot-z" type="number" step="1" /></label>
+              </div>
+            </div>
+
+            <div class="insp-section">
+              <div class="insp-section-label">Skalierung</div>
+              <div class="vec3-row">
+                <label class="axis-x">X<input id="insp-scale-x" type="number" step="0.05" min="0.05" /></label>
+                <label class="axis-y">Y<input id="insp-scale-y" type="number" step="0.05" min="0.05" /></label>
+                <label class="axis-z">Z<input id="insp-scale-z" type="number" step="0.05" min="0.05" /></label>
+              </div>
+            </div>
+
+            <div class="insp-section insp-actions">
+              <button id="btn-insp-focus" class="action-btn">Kamera fokussieren <kbd>F</kbd></button>
+              <button id="btn-insp-ground" class="action-btn">Auf Boden absetzen <kbd>B</kbd></button>
+              <button id="btn-insp-duplicate" class="action-btn hidden">Duplizieren <kbd>Strg+D</kbd></button>
+              <button id="btn-insp-toggle-delete" class="action-btn action-warn">Objekt ausblenden <kbd>Entf</kbd></button>
+              <button id="btn-insp-reset" class="action-btn">Auf Original zurücksetzen</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <script type="module" src="/src/editor/editorMain.ts"></script>
+  </body>
+</html>
