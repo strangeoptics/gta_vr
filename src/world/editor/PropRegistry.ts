@@ -20,6 +20,22 @@ import {
   type EditableObjectRecord,
   type PlacedPropEntry,
 } from './EditorData';
+import {
+  buildBollard,
+  buildCampfire,
+  buildCampingTent,
+  buildLifeguardTower,
+  buildMailbox,
+  buildNewspaperBox,
+  buildPalletStack,
+  buildPhoneBooth,
+  buildPunchingBag,
+  buildShippingContainer,
+  buildStreetLamp,
+  buildSurfboard,
+  buildSurfboardRack,
+  buildWeightBench,
+} from './PropCatalogExtra';
 
 export type PropCategory = 'moebel' | 'strasse' | 'natur' | 'deko';
 
@@ -404,11 +420,25 @@ export const PROP_CATALOG: readonly CatalogPropDef[] = [
   { type: 'traffic-cone', label: 'Leitkegel', category: 'strasse', build: buildTrafficCone },
   { type: 'road-barrier', label: 'Absperrschranke', category: 'strasse', build: buildRoadBarrier },
   { type: 'fire-hydrant', label: 'Hydrant', category: 'strasse', build: buildFireHydrant },
+  { type: 'shipping-container', label: 'Schiffscontainer (20ft)', category: 'strasse', build: buildShippingContainer },
+  { type: 'street-lamp', label: 'Straßenlaterne', category: 'strasse', build: buildStreetLamp },
+  { type: 'phone-booth', label: 'Telefonzelle', category: 'strasse', build: buildPhoneBooth },
+  { type: 'mailbox', label: 'US-Briefkasten', category: 'strasse', build: buildMailbox },
+  { type: 'newspaper-box', label: 'Zeitungsautomat', category: 'strasse', build: buildNewspaperBox },
+  { type: 'pallet-stack', label: 'Palettenstapel', category: 'strasse', build: buildPalletStack },
+  { type: 'bollard', label: 'Metallpoller', category: 'strasse', build: buildBollard },
 
-  // Natur & Strand
+  // Natur, Strand & Freizeit
   { type: 'palm-tree', label: 'Palme', category: 'natur', build: buildPalmTree },
   { type: 'beach-umbrella', label: 'Sonnenschirm', category: 'natur', build: buildBeachUmbrella },
   { type: 'planter-box', label: 'Pflanzkübel', category: 'natur', build: buildPlanterBox },
+  { type: 'surfboard', label: 'Surfbrett', category: 'natur', build: buildSurfboard },
+  { type: 'surfboard-rack', label: 'Surfbrett-Ständer', category: 'natur', build: buildSurfboardRack },
+  { type: 'lifeguard-tower', label: 'Rettungsschwimmer-Turm', category: 'natur', build: buildLifeguardTower },
+  { type: 'weight-bench', label: 'Hantelbank', category: 'natur', build: buildWeightBench },
+  { type: 'punching-bag', label: 'Boxsack-Ständer', category: 'natur', build: buildPunchingBag },
+  { type: 'camping-tent', label: 'Campingzelt', category: 'natur', build: buildCampingTent },
+  { type: 'campfire', label: 'Lagerfeuer', category: 'natur', build: buildCampfire },
 
   // Deko & Retro '86
   { type: 'neon-totem', label: 'Neon-Stele', category: 'deko', build: buildNeonTotem },
