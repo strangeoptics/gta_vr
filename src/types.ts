@@ -316,6 +316,9 @@ export interface PredatorRuntimeHooks {
   onFootstep: (distance: number) => void;
   onBitePlayer: (damage: number, dirX: number, dirZ: number) => void;
   onBiteVehicle: (damage: number, dirX: number, dirZ: number) => void;
+  onVolcanoWarning?: () => void;
+  onVolcanoErupt?: () => void;
+  onVolcanoRumble?: (intensity: number) => void;
 }
 
 export type VesselKind = 'yacht' | 'sailboat' | 'superyacht' | 'cargo';

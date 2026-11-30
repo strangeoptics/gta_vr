@@ -294,6 +294,68 @@ export class AudioEngine {
     });
   }
 
+  /** Deep seismic tremor / distant volcanic rumble in the Cretaceous era. */
+  public playVolcanoRumble(intensity = 0.65): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const amp = 0.24 + Math.max(0, Math.min(1, intensity)) * 0.28;
+    const dur = 3.2;
+    this.playNoiseBurst({
+      startTime: now,
+      duration: dur,
+      attack: 0.45,
+      peakGain: amp,
+      holdUntil: dur * 0.55,
+      holdGain: amp * 0.78,
+      filter: { type: 'lowpass', freq: 145, endFreq: 52, endFreqAt: dur, q: 1.1 },
+    });
+    this.playTone({
+      type: 'sine',
+      freq: 44,
+      endFreq: 24,
+      endFreqAt: dur * 0.9,
+      startTime: now,
+      attack: 0.3,
+      peakGain: amp * 0.85,
+      duration: dur,
+    });
+  }
+
+  /** Massive volcanic eruption blast (explosive shockwave + pyroclastic roar). */
+  public playVolcanoEruption(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Initial shockwave blast
+    this.playNoiseBurst({
+      startTime: now,
+      duration: 0.95,
+      attack: 0.02,
+      peakGain: 0.62,
+      filter: { type: 'bandpass', freq: 620, endFreq: 130, endFreqAt: 0.9, q: 0.7 },
+    });
+    // Prolonged pyroclastic roar
+    this.playNoiseBurst({
+      startTime: now + 0.08,
+      duration: 5.4,
+      attack: 0.25,
+      peakGain: 0.52,
+      holdUntil: 2.6,
+      holdGain: 0.42,
+      filter: { type: 'lowpass', freq: 290, endFreq: 68, endFreqAt: 5.2, q: 0.9 },
+    });
+    // Sub-bass earth-shaker
+    this.playTone({
+      type: 'sine',
+      freq: 62,
+      endFreq: 22,
+      endFreqAt: 4.5,
+      startTime: now,
+      attack: 0.08,
+      peakGain: 0.58,
+      duration: 4.8,
+    });
+  }
+
   private setupRainAmbiance(ctx: AudioContext, master: GainNode): void {
     const src = ctx.createBufferSource();
     src.buffer = this.getWhiteNoiseBuffer(ctx);

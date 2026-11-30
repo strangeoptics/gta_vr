@@ -2245,6 +2245,14 @@ export function buildWorld(
   const emptyGrabbables: GrabbableProp[] = [];
   const emptyRagdolls: RagdollNpc[] = [];
   const orbitCamCheckTmp = new THREE.Vector3();
+  const cretCalmZenith = new THREE.Color('#1b374f');
+  const cretEruptZenith = new THREE.Color('#221114');
+  const cretCalmMid = new THREE.Color('#6e6b43');
+  const cretEruptMid = new THREE.Color('#662614');
+  const cretCalmHorizon = new THREE.Color('#f0a854');
+  const cretEruptHorizon = new THREE.Color('#ff5e1a');
+  const cretCalmFog = new THREE.Color(0x63553a);
+  const cretEruptFog = new THREE.Color(0x4a2012);
 
   // Higher-priority interior zones (e.g. Pet Shop inside Storefront Block) evaluate first
   zoneVolumes.sort((a, b) => b.priority - a.priority);
@@ -2534,6 +2542,15 @@ export function buildWorld(
         skyMesh.position.set(playerPos.x, 0, playerPos.z);
         sunShadow.update(playerPos);
         prehistoricWorld.update(elapsed, dt, playerPos);
+        const er = prehistoricWorld.getVolcanoEruptionIntensity();
+        if (er > 0.001) {
+          (skyMat.uniforms.uZenithColor.value as THREE.Color).copy(cretCalmZenith).lerp(cretEruptZenith, er);
+          (skyMat.uniforms.uMidColor.value as THREE.Color).copy(cretCalmMid).lerp(cretEruptMid, er);
+          (skyMat.uniforms.uHorizonColor.value as THREE.Color).copy(cretCalmHorizon).lerp(cretEruptHorizon, er);
+          skyMat.uniforms.uCloudDarkness.value = er * 0.72;
+          fog.color.copy(cretCalmFog).lerp(cretEruptFog, er);
+          fog.density = 0.00155 + er * 0.00165;
+        }
         return;
       }
       // Seamless non-Euclidean transition into the Backrooms as the player approaches the Georgian 2. Stock L-corner!

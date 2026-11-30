@@ -15,8 +15,11 @@ import {
   WATERHOLE_Z,
 } from './PrehistoricLayout';
 
+import { buildVolcanoEruption, type VolcanoEruptionHandle } from './VolcanoEruption';
+
 export interface PrehistoricTerrainHandle {
-  update(elapsed: number): void;
+  readonly volcano: VolcanoEruptionHandle;
+  update(elapsed: number, dt: number, focusPos: THREE.Vector3): void;
 }
 
 function getPrehistoricGroundTexture(): THREE.CanvasTexture {
@@ -533,7 +536,11 @@ function buildInstancedVegetationAndRocks(
   parent.add(rockInst);
 }
 
-function buildVolcanicHorizonBackdrop(parent: THREE.Group): THREE.Mesh[] {
+function buildVolcanicHorizonBackdrop(parent: THREE.Group): {
+  smokePuffs: THREE.Mesh[];
+  smokeMat: THREE.MeshStandardMaterial;
+  craterGlowMat: THREE.MeshStandardMaterial;
+} {
   const backdrop = new THREE.Group();
   backdrop.name = 'PrehistoricBackdrop';
   markAuditSkip(backdrop);
@@ -602,7 +609,7 @@ function buildVolcanicHorizonBackdrop(parent: THREE.Group): THREE.Mesh[] {
     smokePuffs.push(puff);
   }
 
-  return smokePuffs;
+  return { smokePuffs, smokeMat, craterGlowMat };
 }
 
 export function buildPrehistoricTerrain(
@@ -613,21 +620,14 @@ export function buildPrehistoricTerrain(
 ): PrehistoricTerrainHandle {
   const waterMat = buildTerrainAndWaterhole(parent, colliders, solidVehicleColliders, worldMeshes);
   buildInstancedVegetationAndRocks(parent, colliders, solidVehicleColliders);
-  const smokePuffs = buildVolcanicHorizonBackdrop(parent);
+  const { smokePuffs, smokeMat, craterGlowMat } = buildVolcanicHorizonBackdrop(parent);
+  const volcano = buildVolcanoEruption(parent, smokePuffs, smokeMat, craterGlowMat);
 
   return {
-    update(elapsed: number): void {
+    volcano,
+    update(elapsed: number, dt: number, focusPos: THREE.Vector3): void {
       waterMat.uniforms.uTime.value = elapsed;
-      for (let i = 0; i < smokePuffs.length; i++) {
-        const cycle = (elapsed * 0.08 + i / smokePuffs.length) % 1;
-        const puff = smokePuffs[i];
-        puff.position.set(
-          188 + Math.sin(elapsed * 0.4 + i) * 3.5 + cycle * 14,
-          75 + cycle * 48,
-          -182 + Math.cos(elapsed * 0.35 + i) * 3.5 - cycle * 8
-        );
-        puff.scale.setScalar(7.5 + cycle * 16.0);
-      }
+      volcano.update(elapsed, dt, focusPos);
     },
   };
 }

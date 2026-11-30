@@ -216,6 +216,17 @@ export class GameplayEvents {
           );
         }
       },
+      onVolcanoWarning: () => {
+        audio.playVolcanoRumble(0.6);
+        showToast('🌋 Der Vulkan im Nordosten bebt bedrohlich — Ausbruch in 10 Sekunden!');
+      },
+      onVolcanoErupt: () => {
+        audio.playVolcanoEruption();
+        showToast('🌋 VULKANAUSBRUCH! Glühende Lava & Asche verdunkeln den Kreidezeit-Himmel!');
+      },
+      onVolcanoRumble: (intensity) => {
+        audio.playVolcanoRumble(intensity);
+      },
     });
 
     hookRouter.bind(

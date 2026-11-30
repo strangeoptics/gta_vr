@@ -39,6 +39,7 @@ export interface PrehistoricWorldHandle {
   getGroundHeight(x: number, z: number): number;
   getZoneName(x: number, z: number): string;
   getMinimapBlips(): readonly MinimapDinoMarker[];
+  getVolcanoEruptionIntensity(): number;
   update(elapsed: number, dt: number, focusPos: THREE.Vector3): void;
 }
 
@@ -103,9 +104,15 @@ export function buildPrehistoricWorld(scene: THREE.Scene): PrehistoricWorldHandl
     vehicleBounds: PREHISTORIC_VEHICLE_BOUNDS,
     onPlayerArrived() {
       trex.resetOnArrival();
+      terrain.volcano.resetOnArrival();
     },
     bindPredatorHooks(hooks: PredatorRuntimeHooks) {
       trex.setRuntimeEvents(hooks);
+      terrain.volcano.setEvents({
+        onVolcanoWarning: hooks.onVolcanoWarning,
+        onVolcanoErupt: hooks.onVolcanoErupt,
+        onVolcanoRumble: hooks.onVolcanoRumble,
+      });
     },
     setPredatorTargetContext(inVehicle: boolean, deloreanX: number, deloreanZ: number) {
       playerInVehicle = inVehicle;
@@ -148,8 +155,11 @@ export function buildPrehistoricWorld(scene: THREE.Scene): PrehistoricWorldHandl
       }
       return combinedBlips;
     },
+    getVolcanoEruptionIntensity() {
+      return terrain.volcano.getEruptionIntensity();
+    },
     update(elapsed, dt, focusPos) {
-      terrain.update(elapsed);
+      terrain.update(elapsed, dt, focusPos);
       herd.update(elapsed, dt, focusPos);
       trex.update(elapsed, dt, focusPos, playerInVehicle, deloreanPosScratch);
     },
