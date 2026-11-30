@@ -548,6 +548,8 @@ export interface HudState {
   health: number;
   weaponName: string | null;
   weaponAmmo: number | null;
+  showCrosshair?: boolean;
+  crosshairShotgun?: boolean;
   zoneName: string;
   promptText: string | null;
   inVehicle: boolean;

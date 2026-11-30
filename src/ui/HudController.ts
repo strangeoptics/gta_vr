@@ -39,6 +39,7 @@ export class HudController {
   private readonly weatherEl: HTMLElement;
   private readonly multiplayerEl: HTMLElement;
   private readonly weaponEl: HTMLElement;
+  private readonly weaponCrosshairEl: HTMLElement;
   private readonly zoneEl: HTMLElement;
   private readonly promptEl: HTMLElement;
   private readonly kittSubtitleEl: HTMLElement;
@@ -84,6 +85,7 @@ export class HudController {
   private lastWakeBlackout = -1;
   private resetConfirmArmed = false;
   private resetConfirmTimer: number | null = null;
+  private crosshairRecoilTimer: number | null = null;
   private readonly abortController = new AbortController();
 
   constructor(private readonly callbacks: HudCallbacks) {
@@ -106,6 +108,7 @@ export class HudController {
     this.weatherEl = this.getEl('hud-weather');
     this.multiplayerEl = this.getEl('hud-multiplayer');
     this.weaponEl = this.getEl('hud-weapon');
+    this.weaponCrosshairEl = this.getEl('weapon-crosshair');
     this.zoneEl = this.getEl('hud-zone');
     this.promptEl = this.getEl('hud-prompt');
     this.kittSubtitleEl = this.getEl('hud-kitt-subtitle');
@@ -466,6 +469,23 @@ export class HudController {
       prev.weaponAmmo = state.weaponAmmo;
     }
 
+    const showCrosshair = Boolean(
+      state.visible &&
+      !state.paused &&
+      !state.safeSpaceUiOpen &&
+      !state.devPanelOpen &&
+      state.showCrosshair
+    );
+    if (prev.showCrosshair !== showCrosshair) {
+      this.weaponCrosshairEl.classList.toggle('hidden', !showCrosshair);
+      prev.showCrosshair = showCrosshair;
+    }
+    const isShotgun = Boolean(state.crosshairShotgun);
+    if (prev.crosshairShotgun !== isShotgun) {
+      this.weaponCrosshairEl.classList.toggle('is-shotgun', isShotgun);
+      prev.crosshairShotgun = isShotgun;
+    }
+
     if (prev.zoneName !== state.zoneName) {
       this.zoneEl.textContent = state.zoneName;
       prev.zoneName = state.zoneName;
@@ -671,9 +691,27 @@ export class HudController {
     }
   }
 
+  /** Briefly expands the weapon crosshair on fire and flashes a hitmarker on hit/headshot. */
+  public triggerCrosshairShot(hit = false, headshot = false): void {
+    this.weaponCrosshairEl.classList.add('is-firing');
+    this.weaponCrosshairEl.classList.toggle('is-hit', hit && !headshot);
+    this.weaponCrosshairEl.classList.toggle('is-headshot', hit && headshot);
+    if (this.crosshairRecoilTimer !== null) {
+      window.clearTimeout(this.crosshairRecoilTimer);
+    }
+    this.crosshairRecoilTimer = window.setTimeout(() => {
+      this.weaponCrosshairEl.classList.remove('is-firing', 'is-hit', 'is-headshot');
+      this.crosshairRecoilTimer = null;
+    }, hit ? 140 : 95);
+  }
+
   public dispose(): void {
     this.abortController.abort();
     this.disarmResetConfirm();
+    if (this.crosshairRecoilTimer !== null) {
+      window.clearTimeout(this.crosshairRecoilTimer);
+      this.crosshairRecoilTimer = null;
+    }
     this.profilesEl.innerHTML = '';
   }
 }

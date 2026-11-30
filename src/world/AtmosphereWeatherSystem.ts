@@ -1,8 +1,14 @@
 import * as THREE from 'three';
+import type { AABB, CameraZoneVolume } from '../types';
 
 export type TimeOfDayPreset = 'auto' | 'afternoon' | 'golden' | 'night';
 export type WeatherMode = 'auto' | 'clear' | 'rain' | 'storm';
 export type TimePhaseId = 'afternoon' | 'golden' | 'night' | 'dawn';
+
+export interface RainShelterSource {
+  readonly cameraZones: readonly CameraZoneVolume[];
+  queryColliders(minX: number, maxX: number, minZ: number, maxZ: number, out: AABB[]): readonly AABB[];
+}
 
 export interface AtmosphereSnapshot {
   readonly timeOfDay: number; // 0..1 continuous cycle (0.0 = 14:00, 0.34 = 18:05 Golden Hour, 0.72 = 22:40 Night)
@@ -334,6 +340,10 @@ export class AtmosphereWeatherSystem {
   private readonly rainSeeds: Float32Array; // [x, y, z, speed] per drop
   private readonly rainHalfW = 19;
   private readonly rainHeight = 16;
+  private shelterSource: RainShelterSource | null = null;
+  private readonly rawColliderScratch: AABB[] = [];
+  private readonly roofColliderScratch: AABB[] = [];
+  private readonly nearbyZonesScratch: CameraZoneVolume[] = [];
 
   private callbacks: AtmosphereCallbacks = {};
 
@@ -374,6 +384,10 @@ export class AtmosphereWeatherSystem {
 
   public bindCallbacks(callbacks: AtmosphereCallbacks): void {
     this.callbacks = callbacks;
+  }
+
+  public setShelterSource(source: RainShelterSource): void {
+    this.shelterSource = source;
   }
 
   public setTimePreset(preset: TimeOfDayPreset): void {
@@ -603,6 +617,35 @@ export class AtmosphereWeatherSystem {
     const streakLen = 0.52 + this.stormIntensity * 0.28;
     const baseY = playerPos.y - 1.5;
 
+    // Pre-gather nearby indoor camera zones & overhead roof/building AABBs once per frame (zero allocations)
+    const nearbyZones = this.nearbyZonesScratch;
+    const nearbyRoofs = this.roofColliderScratch;
+    nearbyZones.length = 0;
+    nearbyRoofs.length = 0;
+    if (this.shelterSource) {
+      const qMinX = playerPos.x - this.rainHalfW - 0.8;
+      const qMaxX = playerPos.x + this.rainHalfW + 0.8;
+      const qMinZ = playerPos.z - this.rainHalfW - 0.8;
+      const qMaxZ = playerPos.z + this.rainHalfW + 0.8;
+      const zones = this.shelterSource.cameraZones;
+      for (let i = 0; i < zones.length; i++) {
+        const cz = zones[i];
+        if (cz.maxX >= qMinX && cz.minX <= qMaxX && cz.maxZ >= qMinZ && cz.minZ <= qMaxZ) {
+          nearbyZones.push(cz);
+        }
+      }
+      const raw = this.shelterSource.queryColliders(qMinX, qMaxX, qMinZ, qMaxZ, this.rawColliderScratch);
+      const minRoofY = playerPos.y + 0.2;
+      for (let i = 0; i < raw.length; i++) {
+        const b = raw[i];
+        if (b.maxY >= minRoofY && b.maxX - b.minX >= 1.4 && b.maxZ - b.minZ >= 1.4) {
+          nearbyRoofs.push(b);
+        }
+      }
+    }
+    const zoneCount = nearbyZones.length;
+    const roofCount = nearbyRoofs.length;
+
     for (let i = 0; i < activeDrops; i++) {
       const i4 = i * 4;
       const speed = this.rainSeeds[i4 + 3] * (0.85 + this.stormIntensity * 0.35);
@@ -631,12 +674,46 @@ export class AtmosphereWeatherSystem {
       const wy = baseY + ly;
       const wz = playerPos.z + lz;
 
-      this.rainPositions[i6] = wx;
-      this.rainPositions[i6 + 1] = wy;
-      this.rainPositions[i6 + 2] = wz;
-      this.rainPositions[i6 + 3] = wx - windX * 0.032;
-      this.rainPositions[i6 + 4] = wy + streakLen;
-      this.rainPositions[i6 + 5] = wz - windZ * 0.032;
+      let sheltered = false;
+      for (let z = 0; z < zoneCount; z++) {
+        const cz = nearbyZones[z];
+        if (
+          wx >= cz.minX - 0.35 &&
+          wx <= cz.maxX + 0.35 &&
+          wz >= cz.minZ - 0.35 &&
+          wz <= cz.maxZ + 0.35 &&
+          wy <= Math.max(cz.maxPlayerY, cz.maxCamY) + 0.9
+        ) {
+          sheltered = true;
+          break;
+        }
+      }
+      if (!sheltered) {
+        for (let r = 0; r < roofCount; r++) {
+          const b = nearbyRoofs[r];
+          if (wx >= b.minX && wx <= b.maxX && wz >= b.minZ && wz <= b.maxZ && wy <= b.maxY) {
+            sheltered = true;
+            break;
+          }
+        }
+      }
+
+      if (sheltered) {
+        // Collapse sheltered raindrop into a degenerate zero-length segment (discarded by GPU)
+        this.rainPositions[i6] = 0;
+        this.rainPositions[i6 + 1] = -9999;
+        this.rainPositions[i6 + 2] = 0;
+        this.rainPositions[i6 + 3] = 0;
+        this.rainPositions[i6 + 4] = -9999;
+        this.rainPositions[i6 + 5] = 0;
+      } else {
+        this.rainPositions[i6] = wx;
+        this.rainPositions[i6 + 1] = wy;
+        this.rainPositions[i6 + 2] = wz;
+        this.rainPositions[i6 + 3] = wx - windX * 0.032;
+        this.rainPositions[i6 + 4] = wy + streakLen;
+        this.rainPositions[i6 + 5] = wz - windZ * 0.032;
+      }
     }
 
     this.rainGeometry.setDrawRange(0, activeDrops * 2);

@@ -1251,11 +1251,15 @@ function bootstrap(): () => void {
         const fireZone = world.getZoneName(actorPos.x, actorPos.y, actorPos.z);
         const shotDist = weaponCombat.getLastShotRay(shotOriginTmp, shotDirTmp);
         world.nightclub?.onWeaponFired(shotOriginTmp, shotDirTmp, shotDist, actorPos);
+        let shotHit = false;
+        let shotHeadshot = false;
         if (zombieMode.isEnabled()) {
           const gunNoiseRadius = wId === 'shotgun' ? 72 : wId === 'rifle' ? 62 : wId === 'smg' ? 55 : 48;
           zombieMode.emitNoise(actorPos.x, actorPos.y, actorPos.z, gunNoiseRadius, 9, true);
           const zRes = zombieMode.handlePlayerShot(shotOriginTmp, shotDirTmp, shotDist, wDef.damage);
           if (zRes.hit) {
+            shotHit = true;
+            shotHeadshot = Boolean(zRes.headshot);
             remotePlayers.sendLocalEvent('zombie_hit', {
               zombieIndex: zRes.zombieIndex,
               zombieDamage: zRes.headshot ? wDef.damage * 2.2 : wDef.damage,
@@ -1264,14 +1268,21 @@ function bootstrap(): () => void {
         } else {
           const hitRes = police.handlePlayerShot(shotOriginTmp, shotDirTmp, shotDist, wDef.damage);
           if (hitRes.killed) {
+            shotHit = true;
             wanted.reportCrime('kill_police', actorPos, fireZone);
             showToast('🚨 PCPD-Beamter außer Gefecht — Verstärkung unterwegs!');
           } else if (hitRes.hit) {
+            shotHit = true;
             wanted.reportCrime('assault_police', player.position, fireZone);
           } else {
             wanted.reportCrime('gunfire', player.position, fireZone);
           }
         }
+        if (!inVr) {
+          menus.hud.triggerCrosshairShot(shotHit, shotHeadshot);
+        }
+      } else if (!wDef.isMelee && !inVr) {
+        menus.hud.triggerCrosshairShot(false, false);
       } else if (wDef.isMelee && world.getEra() === '1986') {
         const meleeMul = session.getMeleeDamageMultiplier();
         const meleeDmg = Math.round(wDef.damage * meleeMul);
@@ -2776,6 +2787,13 @@ function bootstrap(): () => void {
           health: session.health,
           weaponName: equippedWeaponDef ? equippedWeaponDef.name : null,
           weaponAmmo,
+          showCrosshair:
+            Boolean(equippedWeaponDef && !equippedWeaponDef.isMelee) &&
+            (!isPilotingAny || vehicles.isPassenger()) &&
+            !player.isSeated() &&
+            !(world.fishing?.controller.isFishing() ?? false) &&
+            !spaceRide.isRiding(),
+          crosshairShotgun: equippedWeaponId === 'shotgun',
           zoneName,
           promptText,
           inVehicle: isPilotingAny || vehicles.isPassenger(),

@@ -2258,6 +2258,10 @@ export function buildWorld(
   const colliderGrid = new SpatialAABBGrid(colliders, 16);
   const vehicleColliderGrid = new SpatialAABBGrid(solidVehicleColliders, 16);
   const cameraMeshGrid = new SpatialMeshGrid(worldMeshes, 16);
+  atmosphere.setShelterSource({
+    cameraZones,
+    queryColliders: (minX, maxX, minZ, maxZ, out) => colliderGrid.query(minX, maxX, minZ, maxZ, out),
+  });
 
   return {
     get colliders(): AABB[] {

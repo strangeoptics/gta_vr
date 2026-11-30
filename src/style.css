@@ -854,6 +854,92 @@ body,
   font-weight: 700;
 }
 
+/* Weapon Crosshair (Desktop Firearms & Drive-By) */
+.weapon-crosshair {
+  --wc-gap: 6px;
+  --wc-len: 8px;
+  --wc-color: rgba(255, 255, 255, 0.92);
+  --wc-glow: rgba(44, 246, 255, 0.45);
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 11;
+}
+
+.weapon-crosshair.is-shotgun {
+  --wc-gap: 11px;
+  --wc-len: 7px;
+}
+
+.weapon-crosshair.is-firing {
+  --wc-gap: 13px;
+}
+
+.weapon-crosshair.is-shotgun.is-firing {
+  --wc-gap: 19px;
+}
+
+.weapon-crosshair.is-hit {
+  --wc-color: #ff4d6d;
+  --wc-glow: rgba(255, 77, 109, 0.85);
+}
+
+.weapon-crosshair.is-headshot {
+  --wc-color: #ffd166;
+  --wc-glow: rgba(255, 209, 102, 0.95);
+}
+
+.weapon-crosshair .wc-tick {
+  position: absolute;
+  background: var(--wc-color);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.92), 0 0 6px var(--wc-glow);
+  border-radius: 1px;
+  transition: transform 0.08s ease-out, background-color 0.08s ease-out;
+}
+
+.weapon-crosshair .wc-top {
+  width: 2px;
+  height: var(--wc-len);
+  left: -1px;
+  bottom: var(--wc-gap);
+}
+
+.weapon-crosshair .wc-bottom {
+  width: 2px;
+  height: var(--wc-len);
+  left: -1px;
+  top: var(--wc-gap);
+}
+
+.weapon-crosshair .wc-left {
+  width: var(--wc-len);
+  height: 2px;
+  top: -1px;
+  right: var(--wc-gap);
+}
+
+.weapon-crosshair .wc-right {
+  width: var(--wc-len);
+  height: 2px;
+  top: -1px;
+  left: var(--wc-gap);
+}
+
+.weapon-crosshair .wc-dot {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  left: -1px;
+  top: -1px;
+  border-radius: 50%;
+  background: var(--wc-color);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.95), 0 0 5px var(--wc-glow);
+}
+
 /* Dev Crosshair */
 .dev-crosshair {
   position: fixed;
