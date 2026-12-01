@@ -2421,6 +2421,10 @@ function bootstrap(): () => void {
       }
 
       if (!inVr) {
+        const onFootDesktop = !vehicles.isDriving() && !vessels.isPiloting() && !player.isSeated();
+        if (vrGrab.isDesktopHolding() && player.avatar.getWeaponId() !== 'none') {
+          vrGrab.releaseDesktop(false);
+        }
         vrGrab.updateDesktop(
           dt,
           elapsed,
@@ -2429,10 +2433,7 @@ function bootstrap(): () => void {
           player.position,
           player.avatar.root.rotation.y,
           player.cameraMode,
-          !vehicles.isDriving() &&
-          !vessels.isPiloting() &&
-          !player.isSeated() &&
-          player.avatar.getWeaponId() === 'none'
+          onFootDesktop
         );
         player.avatar.setCarrying(vrGrab.isDesktopHolding());
       }

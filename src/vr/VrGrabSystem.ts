@@ -346,8 +346,8 @@ export class VrGrabSystem {
       if (camDist < 1e-4) continue;
       const aimDot = this.toPropTmp.dot(this.camDirTmp) / camDist;
 
-      // Require looking roughly toward the prop (wider tolerance when standing right next to it)
-      const minDot = playerDist <= DESKTOP_CLOSE_RANGE + p.grabRadius ? 0.45 : 0.82;
+      // Require looking roughly toward the prop (generous tolerance in tight 3rd-person interiors)
+      const minDot = playerDist <= DESKTOP_CLOSE_RANGE + p.grabRadius ? 0.25 : 0.74;
       if (aimDot < minDot) continue;
 
       const score = (1 - aimDot) * 4.5 + playerDist * 0.35;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { World } from '../types';
+import type { GrabbableProp, World, WorldInteractable } from '../types';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { PlayerController } from '../player/PlayerController';
 import { HOTEL_ROOM_PRICE, VILLA_RENT_PRICE } from '../player/PlayerProfiles';
@@ -42,11 +42,29 @@ const HOOD_REPAIR_DURATION_SEC = 2.4;
 
 export class InteractionResolver {
   private readonly crimePosScratch = new THREE.Vector3();
+  private readonly propPosScratch = new THREE.Vector3();
   private repairTarget: VehicleInstance | null = null;
   private repairElapsed = 0;
   private nextWrenchTick = 0;
 
   constructor(private readonly deps: InteractionResolverDeps) { }
+
+  private shouldPreferDesktopProp(
+    playerPos: THREE.Vector3,
+    bestItem: WorldInteractable | null,
+    targetProp: GrabbableProp | null
+  ): boolean {
+    if (!targetProp) return false;
+    if (!bestItem) return true;
+    targetProp.mesh.getWorldPosition(this.propPosScratch);
+    const propDx = playerPos.x - this.propPosScratch.x;
+    const propDz = playerPos.z - this.propPosScratch.z;
+    const propDistSq = propDx * propDx + propDz * propDz;
+    const itemDx = playerPos.x - bestItem.position.x;
+    const itemDz = playerPos.z - bestItem.position.z;
+    const itemDistSq = itemDx * itemDx + itemDz * itemDz;
+    return propDistSq <= itemDistSq + 0.35;
+  }
 
   public cancelRepair(): void {
     this.repairTarget = null;
@@ -260,10 +278,17 @@ export class InteractionResolver {
     }
 
     const bestItem = findNearestInteractable(world.interactables, player.position);
-    if (!bestItem) {
-      if (!inVr && player.avatar.getWeaponId() === 'none') {
-        vrGrab.grabDesktopTarget();
+    const desktopProp = !inVr ? vrGrab.getDesktopTarget() : null;
+    if (desktopProp && this.shouldPreferDesktopProp(player.position, bestItem, desktopProp)) {
+      if (player.avatar.getWeaponId() !== 'none') {
+        player.avatar.setWeapon('none');
       }
+      if (vrGrab.grabDesktopTarget()) {
+        audio.playUiClick();
+      }
+      return;
+    }
+    if (!bestItem) {
       return;
     }
 
@@ -442,15 +467,15 @@ export class InteractionResolver {
           : `🔥 ${wrecked.name} — Brennt (Totalschaden)`;
     }
 
-    if (bestItem) {
-      return bestItem.getLabel ? bestItem.getLabel() : bestItem.label;
+    const targetProp = !inVr ? vrGrab.getDesktopTarget() : null;
+    if (targetProp && this.shouldPreferDesktopProp(player.position, bestItem, targetProp)) {
+      return player.avatar.getWeaponId() === 'none'
+        ? `[LMB] / [F] Aufheben — ${targetProp.label}`
+        : `[F] Aufheben — ${targetProp.label}`;
     }
 
-    if (!inVr) {
-      const targetProp = vrGrab.getDesktopTarget();
-      if (targetProp) {
-        return `[LMB] / [F] Aufheben — ${targetProp.label}`;
-      }
+    if (bestItem) {
+      return bestItem.getLabel ? bestItem.getLabel() : bestItem.label;
     }
 
     return null;
